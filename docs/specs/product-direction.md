@@ -2,6 +2,14 @@
 
 ## Status and authority
 
+On 2026-12-12 the owner clarified the organizational goal. Make streaming
+changes reviewable, testable and deployable through Git across teams. A single
+workflow should cover shared contracts, transformations and services deployed
+elsewhere. The [five-team example](https://github.com/conduktor/streamt/tree/main/examples/streaming-org)
+and [GitOps guide](../guides/ci-cd.md) illustrate the current one-project
+scope. Versioned cross-project dependencies and continuous reconciliation
+are future work.
+
 Revised on 2026-09-05 following the product owner's clarification: streamt's
 purpose is to simplify the creation, deployment, and evolution of streaming
 applications. This replaces the earlier review-first positioning. Deployment

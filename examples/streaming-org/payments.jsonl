@@ -1,0 +1,5 @@
+{"payment_id":"below","amount_cents":9999,"paid":true}
+{"payment_id":"old-boundary","amount_cents":10000,"paid":true}
+{"payment_id":"just-below-new","amount_cents":19999,"paid":true}
+{"payment_id":"new-boundary","amount_cents":20000,"paid":true}
+{"payment_id":"unpaid","amount_cents":30000,"paid":false}

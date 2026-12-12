@@ -1,0 +1,59 @@
+{
+  "recorded_at_utc": "2026-12-12T15:09:46Z",
+  "command": ".venv/bin/python experiments/kafka-streams/run_proof.py",
+  "status": "passed",
+  "python": "3.12.12",
+  "sqlglot": "29.0.1",
+  "pytest": "9.0.2",
+  "java": "Temurin 25.0.3",
+  "maven": "3.9.15",
+  "python_tests_passed": 60,
+  "jvm_unit_tests_passed": 35,
+  "real_kafka_tests_passed": 1,
+  "broker_version_probe": "4.3.1",
+  "broker_image": "apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837",
+  "local_jar_sha256": "d4068eb88ff895bec4860d63d03b7bc5bd79c75920ceb4175ce04fa5fa5f14a7",
+  "kafka_client_version": "4.3.1",
+  "application_id": "streamt-kstreams-proof-6e68e7b68c63",
+  "input_topic": "proof-6e68e7b68c63.input",
+  "output_topic": "proof-6e68e7b68c63.output",
+  "processing_setting": "exactly_once_v2",
+  "consumer_isolation": "read_committed",
+  "initial_committed_offset": 6,
+  "updated_committed_offset": 9,
+  "poison_committed_offset": 9,
+  "process_starts": 3,
+  "binary_key_preserved": true,
+  "null_key_preserved": true,
+  "tombstone_dropped": true,
+  "update": "clean shutdown; same application.id, input/output topics and state directory; filter >=50 to >=100",
+  "not_proven": "crash recovery, rebalances, broker failure, stateful topology updates, production lifecycle safety",
+  "output_rows": [
+    {
+      "order_id": "a",
+      "amount": 120
+    },
+    {
+      "order_id": "d",
+      "amount": 90
+    },
+    {
+      "order_id": "e",
+      "amount": 110
+    },
+    {
+      "order_id": "g",
+      "amount": 130
+    }
+  ],
+  "cleanup": {
+    "container": "streamt-kstreams-proof-6e68e7b68c63",
+    "recorded_volume_names": [
+      "e4d35b6a17992e44a0f669b0200e5d48b878fef760b90938515ff2c53e99dc3a",
+      "bcfbf4697117fc2e8a91d19734ce1f7a9fae5ba7391a263ed9cf61d50819aae8",
+      "5562942fdbc8ec5672a57dc86577230c3e25823bca35b9109db6b35e33a54c3e"
+    ],
+    "container_removed": true,
+    "recorded_volumes_absent": true
+  }
+}

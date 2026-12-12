@@ -1,0 +1,10 @@
+sources:
+  - name: payment_events
+    owner: checkout-team
+    description: Checkout publishes one raw JSON event per US payment attempt.
+    ownership: {mode: external}
+    topic: checkout.payments.us.v1
+    columns:
+      - {name: payment_id, type: STRING, required: true}
+      - {name: amount_cents, type: BIGINT, required: true}
+      - {name: paid, type: BOOLEAN, required: true}

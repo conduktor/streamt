@@ -1,0 +1,61 @@
+{% from 'partials/ui.html' import icon, brand, copy, post_list with context %}
+{% set article = page.meta.template == "article.html" %}
+{% set home = page.is_homepage %}
+{% set image = config.site_url.rstrip('/') ~ '/assets/images/' ~ (page.meta.slug if article else 'streamt') ~ '-social.png' %}
+{% set headline = page.meta.title ~ ' | streamt by Conduktor' %}
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script>document.documentElement.className='js'</script>
+  <title>{{ headline|e }}</title>
+  <meta name="description" content="{{ page.meta.description|e }}">
+  <meta name="theme-color" content="#061f22">
+  <link rel="canonical" href="{{ page.canonical_url|e }}">
+  <link rel="icon" href="{{ 'assets/images/favicon.svg'|url }}" type="image/svg+xml">
+  <link rel="alternate" type="application/rss+xml" title="streamt by Conduktor" href="{{ 'feed.xml'|url }}">
+  <link rel="preload" href="{{ 'assets/fonts/geist.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ 'assets/stylesheets/site.css' | url }}">
+  <script defer src="{{ 'assets/site.js' | url }}"></script>
+  <meta property="og:title" content="{{ headline|e }}">
+  <meta property="og:site_name" content="streamt by Conduktor">
+  <meta property="og:description" content="{{page.meta.description|e}}">
+  <meta property="og:url" content="{{page.canonical_url|e}}">
+  <meta property="og:type" content="{{'article' if article else 'website'}}">
+  <meta property="og:image" content="{{image}}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  {% set publisher = {"@type":"Organization", "name":"Conduktor", "url":"https://www.conduktor.io/"} %}
+  {% set data = {"@context":"https://schema.org", "@type":"Blog", "url":page.canonical_url,"name":page.meta.title,"description":page.meta.description,"image":image,"publisher":publisher} %}
+  {% if article %}
+    {% set _ = data.update({"@type":"BlogPosting","headline":page.meta.title, "datePublished":page.meta.date|string, "author":publisher, "mainEntityOfPage":page.canonical_url}) %}
+    <meta property="article:published_time" content="{{page.meta.date}}T00:00:00Z">
+  {% elif page.meta.template == "first-review.html" %}
+    {% set _ = data.update({"@type": "TechArticle", "headline": page.meta.title, "author": publisher}) %}
+  {% elif home %}
+    {% set _ = data.update({"@type":"SoftwareSourceCode","name":"streamt","codeRepository":config.repo_url,"license":"https://www.apache.org/licenses/LICENSE-2.0","programmingLanguage":["Python","Java"]}) %}
+  {% endif %}
+  <script type="application/ld+json">{{ data|tojson }}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar"><div class="shell nav-inner">
+  {{ brand() }}
+  <button id="menu" type="button" aria-controls="navigation" aria-label="Toggle navigation" aria-expanded="false">{{ icon('three-bars',22) }}{{ icon('x',22) }}</button>
+  <nav id="navigation" aria-label="Main navigation">
+    <a href="{{ '.'|url }}#review">Demo</a>
+    <a href="{{ 'documentation/'|url }}">Docs</a>
+    <a href="{{ 'blog/'|url }}" {% if article or page.meta.template == "journal.html" %}aria-current="page"{% endif %}>Blog</a>
+    <a class="git" href="{{ config.repo_url }}">{{ icon('mark-github',19) }} GitHub {{ icon("arrow-up-right",14) }}</a>
+  </nav>
+</div></header>
+<main id="main">{% block content %}{% endblock %}</main>
+<footer><div class="shell footer-inner">
+  {{ brand() }}
+  <nav aria-label="Footer"><a href="{{ 'documentation/'|url }}">Docs</a><a href="{{ 'blog/'|url }}">Blog</a><a href="{{ 'feed.xml'|url }}">RSS</a><a href="{{ config.repo_url }}">GitHub</a><a href="{{config.repo_url}}/blob/main/LICENSE">Apache 2.0</a></nav>
+</div></footer>
+<span id="feedback" role="status" aria-live="polite" class="sr-only"></span>
+</body>
+</html>

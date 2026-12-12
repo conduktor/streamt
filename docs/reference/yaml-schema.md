@@ -1079,11 +1079,15 @@ tests:
 
 | Type | Description |
 |------|-------------|
-| `schema` | Validate schema structure and types |
-| `sample` | Test assertions on sampled data |
-| `continuous` | Ongoing streaming validation |
+| `schema` | Check assertion structure and column names when declared |
+| `sample` | Check committed Kafka JSON records with the [supported assertions](../concepts/tests.md#sample-tests) |
+| `continuous` | Check the status of a deployed Flink monitoring job |
 
 ### Assertion Types
+
+These are configuration shapes. Execution support depends on the test type.
+For example, a sample test rejects `accepted_types` and `unique_key.window`
+before sampling. A schema test cannot verify the contents of records.
 
 | Assertion | Description | Fields |
 |-----------|-------------|--------|

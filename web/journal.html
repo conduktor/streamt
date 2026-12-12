@@ -1,0 +1,10 @@
+{% extends 'site.html' %}
+{% block content %}
+<header class="journal-head shell">
+  <h1>The streamt blog</h1>
+  <p>Field notes on Kafka, data contracts and shipping changes across teams.</p>
+  <a href="{{ 'feed.xml'|url }}" class="inklink">{{icon("rss",16)}} RSS feed</a>
+</header>
+<section class="shell stories journal" aria-label="Articles">{{post_list()}}</section>
+{% include 'partials/start.html' %}
+{% endblock %}

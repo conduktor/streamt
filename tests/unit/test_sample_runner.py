@@ -61,6 +61,7 @@ def test_sampling_uses_confluent_client_and_runtime_auth() -> None:
     assert config["group.id"].startswith("streamt-sample-")
     assert config["auto.offset.reset"] == "earliest"
     assert config["enable.auto.commit"] is False
+    assert config["isolation.level"] == "read_committed"
     consumer.subscribe.assert_called_once_with(["events.v1"])
     consumer.close.assert_called_once_with()
 
@@ -124,7 +125,7 @@ def test_sampling_raises_real_kafka_error_and_closes_consumer() -> None:
 
 def test_sampling_closes_consumer_when_payload_is_not_an_object() -> None:
     consumer = MagicMock()
-    consumer.poll.return_value = _message(b'[1, 2, 3]')
+    consumer.poll.return_value = _message(b"[1, 2, 3]")
 
     with (
         pytest.raises(ValueError, match="Expected a JSON object"),
@@ -181,3 +182,157 @@ def test_valid_sample_assertions_keep_existing_behavior() -> None:
 
     assert result["status"] == "passed"
     assert result["sample_size"] == 2
+
+
+@pytest.mark.parametrize(
+    "assertion",
+    [
+        {"not_null": {"columns": ["id"]}},
+        {"range": {"column": "id", "min": 0}},
+        {"accepted_values": {"column": "id", "values": [None]}},
+        {"unique_key": {"key": "id"}},
+    ],
+)
+def test_missing_fields_never_satisfy_sample_assertions(assertion):
+    runner = StreamtTestRunner(_project_with_source())
+    test = DataTest(name="required", model="events", type="sample", assertions=[assertion])
+    with patch.object(runner, "_sample_messages_from_kafka", return_value=[{}]):
+        result = runner.run([test])[0]
+    assert result["status"] == "failed"
+    assert "id" in str(result["errors"])
+    assert result["sample_size"] == 1
+
+
+@pytest.mark.parametrize("invalid", [None, "100", True, [], float("nan"), float("inf")])
+def test_sample_range_needs_finite_json_numbers(invalid):
+    runner = StreamtTestRunner(_project_with_source())
+    test = DataTest(
+        name="limit",
+        model="events",
+        type="sample",
+        assertions=[{"range": {"column": "amount", "min": 0}}],
+    )
+    with patch.object(runner, "_sample_messages_from_kafka", return_value=[{"amount": invalid}]):
+        result = runner.run([test])[0]
+    assert result["status"] == "failed"
+    assert "non-numeric" in str(result["errors"])
+
+
+@pytest.mark.parametrize(
+    ("assertions", "message"),
+    [
+        ([], "at least one assertion"),
+        ([{"accepted_types": {"types": {"id": "string"}}}], "Unsupported sample assertion"),
+        (
+            [{"not_null": {"columns": ["id"]}}, {"throughput": {"min_per_second": 1}}],
+            "Unsupported sample assertion",
+        ),
+        ([{"unique_key": {"key": "id", "window": "1 MINUTE"}}], "window"),
+        ([{"unique_key": {"key": "id", "tolerance": 2}}], "tolerance"),
+        ([{"not_null": {"columns": []}}], "at least one column"),
+        ([{"accepted_values": {"column": "x", "values": []}}], "at least one value"),
+        ([{"range": {"column": "x"}}], "bounds"),
+        ([{"range": {"column": "x", "min": 10, "max": 2}}], "min must not exceed"),
+    ],
+)
+def test_unsupported_or_empty_sample_checks_fail_before_reading(assertions, message):
+    runner = StreamtTestRunner(_project_with_source())
+    test = DataTest(name="unsupported", model="events", type="sample", assertions=assertions)
+    with patch.object(runner, "_sample_messages_from_kafka") as sample:
+        result = runner.run([test])[0]
+    assert result["status"] == "failed"
+    assert message in str(result["errors"])
+    sample.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("ids", "expected"),
+    [
+        ([1] * 100, "failed"),
+        ([*range(98), 1, 1], "passed"),
+        ([True, 1], "passed"),
+        ([None], "failed"),
+        ([{}], "failed"),
+    ],
+)
+def test_unique_key_counts_every_repetition_after_the_first(ids, expected):
+    runner = StreamtTestRunner(_project_with_source())
+    test = DataTest(
+        name="key",
+        model="events",
+        type="sample",
+        assertions=[{"unique_key": {"key": "id", "tolerance": 0.02}}],
+    )
+    with patch.object(runner, "_sample_messages_from_kafka", return_value=[{"id": i} for i in ids]):
+        result = runner.run([test])[0]
+    assert result["status"] == expected
+    if ids == [1] * 100:
+        assert "99.00%" in str(result["errors"])
+
+
+def test_invalid_values_are_counted_without_exposing_record_data():
+    runner = StreamtTestRunner(_project_with_source())
+    test = DataTest(
+        name="paid",
+        model="events",
+        type="sample",
+        assertions=[{"accepted_values": {"column": "paid", "values": [True]}}],
+    )
+    records = [{"paid": 1}, {"paid": "private-data"}, {"paid": True}]
+    with patch.object(runner, "_sample_messages_from_kafka", return_value=records):
+        result = runner.run([test])[0]
+    assert result["status"] == "failed"
+    assert "2 missing or invalid" in str(result["errors"])
+    assert "private-data" not in str(result)
+
+
+def test_cli_distinguishes_declared_columns_from_sampled_records(tmp_path):
+    import json
+
+    import yaml
+    from click.testing import CliRunner
+
+    from streamt.cli import main
+
+    config = {
+        "project": {"name": "orders"},
+        "runtime": {"kafka": {"bootstrap_servers": "localhost:9092"}},
+        "sources": [{"name": "events", "topic": "events.v1", "columns": [{"name": "id"}]}],
+        "tests": [
+            {
+                "name": "declared",
+                "model": "events",
+                "type": "schema",
+                "assertions": [{"not_null": {"columns": ["id"]}}],
+            },
+            {
+                "name": "removed",
+                "model": "events",
+                "type": "schema",
+                "assertions": [{"not_null": {"columns": ["deleted_id"]}}],
+            },
+            {
+                "name": "seen",
+                "model": "events",
+                "type": "sample",
+                "sample_size": 10,
+                "assertions": [{"not_null": {"columns": ["id"]}}],
+            },
+        ],
+    }
+    (tmp_path / "stream_project.yml").write_text(yaml.safe_dump(config))
+    with patch.object(
+        StreamtTestRunner, "_sample_messages_from_kafka", return_value=[{}]
+    ) as sample:
+        result = CliRunner().invoke(main, ["-o", "json", "test", "-p", str(tmp_path)])
+    sample.assert_called_once_with("events.v1", 10)
+    assert result.exit_code == 1
+    data = json.loads(result.stdout)["data"]
+    assert data["passed"] == 1
+    assert data["failed"] == 2
+    declared, removed, seen = data["results"]
+    assert "declared column names only" in declared["message"]
+    assert "deleted_id" in str(removed["errors"])
+    assert seen["sample_size"] == 1
+    assert "1 of 10" in seen["warnings"][0]
+    assert "missing or null" in seen["errors"][0]

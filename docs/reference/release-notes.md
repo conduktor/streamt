@@ -12,6 +12,16 @@ candidate currently being prepared and remain subject to the exact-SHA release
 gate in the
 [first public alpha release plan](../plans/2026-09-03-first-alpha-release.md).
 
+### Git review for shared streaming projects
+
+Compare committed projects with [diff](cli.md#diff). A review traces both
+versions through declared services, identifies owners and relevant tests,
+and can reject new breakages, missing application owners or untested models.
+The [GitHub Action](../guides/ci-cd.md) supports a separate review mode.
+An optional local Java replay compares one model against supplied JSONL
+and generated boundary cases. Reports never grant deployment permission.
+The existing live `diff` remains the default without Git flags.
+
 ### Developer workflow and external declarations
 
 The scaffold now passes `validate --strict`, uses explicit column projections,
@@ -30,7 +40,7 @@ no-ops. Status defaults to managed observations; use `--include-external` to che
 external dependencies explicitly. Missing managed runtime configuration is an
 error, and ownership, collision, removal, and recovery checks remain required.
 
-### Bounded Kafka Streams creation
+### Kafka Streams creation and reviewed filter changes
 
 `executor: kafka_streams` now compiles the supported raw-JSON projection/filter
 subset into a versioned runner plan. `streamt runtime build` builds the packaged
@@ -41,10 +51,19 @@ a transformation, and a metadata-only custom consumer declaration. See the
 
 Managed creation, status, reviewed plans, selection, ownership state, and no-op
 repeat apply share the existing workflow. Application identity remains stable
-across SQL changes. Existing jobs cannot yet be replaced or recovered through
-this backend; unsupported transitions remain blocked. A failed creation retains
-its durable pending operation and does not reset offsets or delete its topics.
-This is a local development backend, not a production lifecycle guarantee.
+across SQL changes. A full online plan can now authorize a
+single predicate change. Keep the exact reviewed plan and operation UUID for
+[diagnosis and resume](../guides/state-recovery.md#interrupted-kafka-streams-replacement).
+Projection, schema and image changes remain blocked. A failed creation still
+retains its pending operation. The replacement workflow only covers an
+existing runner on a local Docker daemon.
+
+`status --health` now exits 1 for paused runners or drift in the compiled
+artifact, plan, image or network. `streamt test` reports the scope of a
+structural check and the number of messages actually sampled. Unsupported
+sample assertions now fail before consumption. Missing fields, non-numeric
+range inputs and repeated duplicate keys can turn previous passes into failures.
+See the [sample rules](../concepts/tests.md#sample-tests) before upgrading.
 
 Declared custom-consumer columns and known type families now fail local
 validation when incompatible. Kafka Streams inferred output types participate

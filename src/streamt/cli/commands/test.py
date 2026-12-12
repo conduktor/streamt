@@ -329,6 +329,18 @@ def test(
                     for test_error in test_errors:
                         fmt.print(f"  - {test_error}")
                     failed += 1
+                for field in ("message", "sample_size", "job_status"):
+                    if field in test_result:
+                        tr[field] = test_result[field]
+                if "message" in tr:
+                    fmt.print(f"  {tr['message']}")
+                if "sample_size" in tr:
+                    fmt.print(f"  Sampled {tr['sample_size']} messages")
+                warnings = test_result.get("warnings")
+                if isinstance(warnings, list) and warnings:
+                    tr["warnings"] = warnings
+                    for warning in warnings:
+                        fmt.print_warning(str(warning))
                 test_results.append(tr)
 
             fmt.set_data(

@@ -46,7 +46,10 @@ Unimplemented features and planned work.
 - [ ] Test failure handlers — `on_failure` actions: alert (Slack/PagerDuty), pause model, route to DLQ, block deployment
 - [x] Global credentials/connections — define once in `connections:`, reference via `connection:` in sinks
 - [x] `streamt build` — compile + package artifacts with manifest and checksums
-- [x] `streamt diff` — standalone diff between local and deployed state
+- [x] `streamt diff` — compare declared topics with live Kafka
+- [x] `streamt diff --base ... --head ...` — Git review with owner and test selection, optional CI policies and Kafka Streams fixture replay
+- [ ] Share versioned external contracts across independent Git projects with explicit authority per resource
+- [ ] Record which Git revision and environment-specific plan were applied and expose that evidence in drift reports
 - [x] `streamt status --health` — exit 1 if any resource MISSING or DRIFT
 
 ## Flink Options
@@ -84,9 +87,9 @@ Not yet implemented:
 
 - [ ] Semantic layer / Streaming API — declarative consumption API ("give me flux X with max 30s delay")
 - [ ] Model templates / packages — reusable pipeline patterns (CDC-to-enriched, sessionization)
-- [ ] External app support — register blackbox applications (Java, Go) with input/output models for lineage
+- [x] Declare external applications and their inputs and outputs for lineage. Deployment of their code remains deferred.
 - [ ] High-level intent mode — "I want X" and streamt builds the entire pipeline
-- [ ] KStreams runtime — `materialized: kstreams` for users without Flink
+- [x] Bounded Kafka Streams runner via `executor: kafka_streams` on local Docker. See the [starter](docs/getting-started/kafka-streams.md).
 - [ ] RisingWave runtime — streaming SQL database alternative to Flink
 - [ ] Materialize runtime — incremental view maintenance
 

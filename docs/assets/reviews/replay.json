@@ -1,0 +1,176 @@
+{
+  "status": "ok",
+  "command": "demo",
+  "data": {
+    "kind": "declared_git",
+    "version": 1,
+    "base": "f3dfaba28e766aec64ed4ef8cc87a2e115dc0ed7",
+    "head": "4732d56acc0c9ccb5a44e514bac7a9744907a82e",
+    "base_project": "streaming_org",
+    "head_project": "streaming_org",
+    "environment": null,
+    "declarations": {
+      "selection": {
+        "resources": [
+          "exposure:case_router",
+          "exposure:risk_engine",
+          "model:review_candidates",
+          "source:risk_decisions"
+        ],
+        "owners": {
+          "operations-team": [
+            "exposure:case_router"
+          ],
+          "payments-team": [
+            "model:review_candidates"
+          ],
+          "risk-team": [
+            "exposure:risk_engine",
+            "source:risk_decisions"
+          ]
+        },
+        "tests": [
+          {
+            "name": "candidate_amount_present",
+            "target": "model:review_candidates",
+            "kind": "schema"
+          },
+          {
+            "name": "candidate_id_present",
+            "target": "model:review_candidates",
+            "kind": "schema"
+          }
+        ],
+        "unowned_applications": [],
+        "untested_models": []
+      },
+      "changes": [
+        {
+          "resource": "model:review_candidates",
+          "action": "modified",
+          "fields": [
+            "sql"
+          ],
+          "reasons": [
+            "transformation"
+          ],
+          "conclusion": "potential_impact"
+        }
+      ],
+      "impacts": [
+        {
+          "origin": "model:review_candidates",
+          "resource": "exposure:risk_engine",
+          "path": [
+            "model:review_candidates",
+            "exposure:risk_engine"
+          ],
+          "side": "base",
+          "owner": "risk-team",
+          "conclusion": "potential_impact"
+        },
+        {
+          "origin": "model:review_candidates",
+          "resource": "source:risk_decisions",
+          "path": [
+            "model:review_candidates",
+            "exposure:risk_engine",
+            "source:risk_decisions"
+          ],
+          "side": "base",
+          "owner": "risk-team",
+          "conclusion": "potential_impact"
+        },
+        {
+          "origin": "model:review_candidates",
+          "resource": "exposure:case_router",
+          "path": [
+            "model:review_candidates",
+            "exposure:risk_engine",
+            "source:risk_decisions",
+            "exposure:case_router"
+          ],
+          "side": "base",
+          "owner": "operations-team",
+          "conclusion": "potential_impact"
+        },
+        {
+          "origin": "model:review_candidates",
+          "resource": "exposure:risk_engine",
+          "path": [
+            "model:review_candidates",
+            "exposure:risk_engine"
+          ],
+          "side": "head",
+          "owner": "risk-team",
+          "conclusion": "potential_impact"
+        },
+        {
+          "origin": "model:review_candidates",
+          "resource": "source:risk_decisions",
+          "path": [
+            "model:review_candidates",
+            "exposure:risk_engine",
+            "source:risk_decisions"
+          ],
+          "side": "head",
+          "owner": "risk-team",
+          "conclusion": "potential_impact"
+        },
+        {
+          "origin": "model:review_candidates",
+          "resource": "exposure:case_router",
+          "path": [
+            "model:review_candidates",
+            "exposure:risk_engine",
+            "source:risk_decisions",
+            "exposure:case_router"
+          ],
+          "side": "head",
+          "owner": "operations-team",
+          "conclusion": "potential_impact"
+        }
+      ],
+      "breakages": [],
+      "coverage_gaps": []
+    },
+    "replay": {
+      "model": "review_candidates",
+      "output_schema_changed": false,
+      "fixtures": {
+        "total": 5,
+        "emitted_before": 3,
+        "emitted_after": 1,
+        "added": [],
+        "removed": [
+          2,
+          3
+        ],
+        "changed": []
+      },
+      "generated": {
+        "total": 9,
+        "emitted_before": 5,
+        "emitted_after": 2,
+        "added": [],
+        "removed": [
+          3,
+          4,
+          5
+        ],
+        "changed": []
+      },
+      "boundary_examples": [
+        "case 3 removed when amount_cents equals a base filter literal"
+      ]
+    },
+    "rejected_by": [],
+    "demo": {
+      "scenario": "filter",
+      "summary": "Payments raises the review threshold from USD 100 to USD 200.",
+      "exported": false
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

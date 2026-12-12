@@ -2,10 +2,10 @@
 
 ## Status and purpose
 
-Planned, not implemented. Written on 2026-09-06 for later work at the owner's
-request. Execution is paused; read the
-[resume handoff](../plans/2026-09-06-resume-handoff.md) first. Finish and verify
-the public Kafka Streams change/resume lot before starting this implementation.
+Implemented locally for one project. See [CLI usage](../reference/cli.md#diff),
+the [GitOps guide](../guides/ci-cd.md) and the
+[December review](../plans/2026-12-12-product-review.md). Hosted verification
+of this revision is pending.
 
 This feature explains how a proposed Git change affects a streaming topology.
 It compares declared versions without infrastructure access. A filter change
@@ -15,16 +15,19 @@ and declared schema stay the same.
 The report is review evidence, not a deployment plan, a live drift check or
 proof of runtime compatibility. It never transfers ownership or authorizes apply.
 
-## Proposed public surface
+## Public interface
 
-Extend the existing command with an explicit mode:
+Select Git review explicitly.
 
 ```bash
 streamt -o json diff --base main --head feature/orders -p path/to/project
 streamt diff --base HEAD~1 --head HEAD -p path/to/project --env prod
 ```
 
-These commands are proposed syntax, not available functionality.
+The default report is static. Optional `--model` and `--runner-dir` add a
+local Java comparison using an explicitly trusted executable build. This
+mode accepts an optional `--events` file outside the Git snapshots. It is
+never selected by the GitHub review action.
 
 - Both refs are required in Git mode. Resolve them to exact local commit IDs
   once and include those IDs in the report. Compare those exact trees, not an
@@ -44,9 +47,8 @@ These commands are proposed syntax, not available functionality.
   formatter envelope. It is never a `ReviewedPlanFile`, contains no mutation
   authorization, and must be rejected by `apply --plan`.
 - A valid report returns success even when it contains changes or declared
-  breakages. Invalid input/read failures return non-success. A later opt-in
-  fail-on-breaking policy can use the report; it must not change default
-  report semantics without explicit documentation and tests.
+  breakages. Invalid input/read failures return non-success. The explicit
+  `--fail-on` policies return exit 3 with a full report. See the CLI reference.
 
 ## Safe Git reader
 
@@ -177,41 +179,33 @@ proof that none exist. Never emit an unconditional runtime-safe verdict.
 External resources remain part of declared relationships. Comparing their Git
 definitions neither reads their live drift nor converts them to managed assets.
 
-## Ordered implementation and verification
+## Current implementation and limits
 
-All tasks remain unchecked until the owner resumes and the preceding runner
-lot passes its acceptance. File names below are suggested ownership boundaries,
-not a reason to duplicate an existing pure abstraction.
-
-1. [ ] Safe repository/object reader, for example `core/git_snapshot.py`.
-   Test refs, object absence, path boundaries, shallow/partial clones, symlinks,
-   submodules, executable Git configuration and resource limits without
-   constructing any project runtime.
-2. [ ] Pure snapshot/contract representation and loader, for example
-   `core/declared_snapshot.py`. Test equivalent declarations, environment
-   overlays, symbolic values, duplicate/unknown YAML fields, referenced SQL
-   and opaque macros. Prove no dotenv loading or Jinja rendering.
-3. [ ] Comparison and impact service, for example `core/declared_diff.py`.
-   Freeze the report schema; test deterministic changes, base/head graph
-   traversal, declared breakages, coverage gaps, ownership and secret-neutral
-   output. This layer receives snapshots, not Git processes or provider clients.
-4. [ ] Public CLI integration in `cli/commands/diff.py`.
-   Preserve the old invocation; test explicit mode selection, argument errors,
-   project/environment handling, JSON/text and rejection as an apply plan.
-5. [ ] Shared Markdown rendering and the existing GitHub Action integration.
-   Keep the reviewed deployment-plan artifact separate. Test rendering locally;
-   do not post comments or change remote PRs merely to validate the renderer.
-   Treat refs and content from pull requests as untrusted.
-6. [ ] Installed-package acceptance outside the checkout, documentation and exact
-   commit CI. Build a temporary Git repository with both entry-path examples;
-   no Kafka, Docker, PostgreSQL, catalog or commercial account is required
-   for this declared comparison gate.
-
-For future parallel work, agree the immutable snapshot/report contracts first.
-Then the reader tests, pure graph/comparison work and independent security/
-installed acceptance can have separate owners. The primary agent integrates
-shared CLI and rendering changes. Commit tested logical chunks; do not merge
-unverified broad refactors into the runtime lot.
+- The POSIX reader allows 15 seconds per comparison, at most 64 directories
+  in the project path, a 16 MiB tree listing, 512 relevant blobs, 1 MiB per
+  blob and 8 MiB total per revision. It requires Git with `--no-lazy-fetch`.
+- The parser accepts the root project, direct YAML files under `sources`,
+  `models`, `exposures`, `tests` and `environments`, and committed macros.
+  It caps declarations at 256 input files, 512 KiB each, 4 MiB total, 50,000
+  YAML nodes, depth 32, 512 resources and 4,096 edges. No anchors or explicit
+  tags. The current DSL embeds SQL in models. Standalone SQL files are not
+  referenced. Runtime validation is structural. Placeholders remain symbolic.
+- The comparison retains one shortest path per affected resource per change
+  and side. It labels truncation at 500 displayed paths or 32 nodes per
+  path. Owner and test selection continue across the entire reachable graph.
+  Project settings conservatively select the whole project. Public reports
+  omit repository URLs and absolute filesystem paths. JSON carries exact
+  commits and logical project names. Arbitrary owner labels are omitted.
+- The CLI emits text, Markdown or a versioned JSON envelope. The GitHub
+  review action reads committed declarations and writes the job summary.
+  A local replay compares bytes from the actual Java transform, with matching
+  input schemas. A replay result cannot approve a migration.
+- Tests cover the reader, snapshot, comparison, policy, GitHub summary and
+  installed CLI. The package job exercises both fresh and external inputs.
+  A separate Kafka probe checks fixture predictions across three partitions.
+  A change to requiredness alone is potential impact because application
+  column requirements cannot express nullability. Cross-repository resolution
+  and execution of downstream services remain unsupported.
 
 ## Required end-to-end cases
 

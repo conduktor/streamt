@@ -252,8 +252,8 @@ class Compiler(SQLGeneratorMixin, TypeInferenceMixin):
         """Validate physical feedback and consumers against proven projection schemas."""
         if not self.kafka_streams_jobs:
             return
+        from streamt.core.contract_types import known_declared_contract_type
         from streamt.core.dag import DAGNode, NodeType
-        from streamt.core.validator import _known_declared_contract_type
 
         physical_graph = DAG()
         for job in self.kafka_streams_jobs:
@@ -278,8 +278,8 @@ class Compiler(SQLGeneratorMixin, TypeInferenceMixin):
                             f"Application '{exposure.name}' consumes '{column.name}', "
                             f"absent from Kafka Streams model '{dependency.ref}' output"
                         )
-                    expected_type = _known_declared_contract_type(column.type)
-                    actual_type = _known_declared_contract_type(str(actual["type"]))
+                    expected_type = known_declared_contract_type(column.type)
+                    actual_type = known_declared_contract_type(str(actual["type"]))
                     if expected_type is not None and expected_type != actual_type:
                         raise CompileError(
                             f"Application '{exposure.name}' input '{column.name}' type "

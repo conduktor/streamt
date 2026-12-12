@@ -448,6 +448,16 @@ jobs:
           /tmp/streamt-wheel-smoke/bin/streamt adopt --help | grep -F gateway_rule
           /tmp/streamt-wheel-smoke/bin/python -c 'from streamt.docs.asyncapi import generate_asyncapi_document; from streamt.core.models import StreamtProject; project = StreamtProject.model_validate({"apiVersion": "streamt.dev/v1alpha1", "project": {"name": "wheel-smoke"}, "runtime": {"kafka": {"bootstrap_servers": "localhost:9092"}}, "sources": [{"name": "events", "topic": "events"}]}); assert generate_asyncapi_document(project)["asyncapi"] == "3.1.0"'
 
+      - name: Review two Git revisions offline outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          python_bin=/tmp/streamt-wheel-smoke/bin/python
+          "${python_bin}" -I "${GITHUB_WORKSPACE}/experiments/filter-impact/review.py"
+          "${python_bin}" -I "${GITHUB_WORKSPACE}/experiments/filter-impact/review.py" --external
+          "${python_bin}" -I "${GITHUB_WORKSPACE}/examples/streaming-org/demo.py"
+
       - name: Verify OpenLineage schemas in wheel and source distribution
         shell: bash
         env:
@@ -711,7 +721,7 @@ jobs:
     name: Kafka Streams installed topology (client ${{ matrix.kafka-client }})
     needs: package
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -744,7 +754,7 @@ jobs:
           [[ ${#wheels[@]} -eq 1 && -f "${wheels[0]}" ]]
           lane_root="${RUNNER_TEMP}/streamt-kafka-streams-installed"
           python -m venv "${lane_root}/venv"
-          "${lane_root}/venv/bin/pip" install "${wheels[0]}" "confluent-kafka==${KAFKA_CLIENT_VERSION}" pytest
+          "${lane_root}/venv/bin/pip" install "${wheels[0]}[postgres]" "confluent-kafka==${KAFKA_CLIENT_VERSION}" pytest
           "${lane_root}/venv/bin/pip" check
           cp tests/package/kafka_streams_journey.py "${lane_root}/kafka_streams_journey.py"
           cp tests/package/kafka_streams_replacement_probe.py "${lane_root}/kafka_streams_replacement_probe.py"
@@ -752,6 +762,8 @@ jobs:
           cp tests/package/kafka_streams_resume_probe.py "${lane_root}/kafka_streams_resume_probe.py"
           cp tests/package/kafka_streams_coordinator_probe.py "${lane_root}/kafka_streams_coordinator_probe.py"
           cp tests/package/kafka_streams_public_cli_probe.py "${lane_root}/kafka_streams_public_cli_probe.py"
+          cp tests/package/kafka_streams_review_probe.py "${lane_root}/kafka_streams_review_probe.py"
+          cp tests/package/kafka_streams_postgres_cli_probe.py "${lane_root}/kafka_streams_postgres_cli_probe.py"
           cp tests/package/test_kafka_streams_public_cli_harness.py "${lane_root}/test_kafka_streams_public_cli_harness.py"
           cd "${lane_root}"
           "${lane_root}/venv/bin/python" -I -m pytest -q test_kafka_streams_public_cli_harness.py
@@ -837,6 +849,36 @@ jobs:
             --checkout "${GITHUB_WORKSPACE}" --mode installed --image "${image_id}" \
             --evidence-dir "${lane_root}/evidence"
 
+      - name: Resume a reviewed change on real Kafka and PostgreSQL after a lost create response
+        shell: bash
+        run: |
+          set -euo pipefail
+          lane_root="${RUNNER_TEMP}/streamt-kafka-streams-installed"
+          cd "${lane_root}"
+          postgres_image=postgres@sha256:96d56f7f57c6aacd1fcb908bc83b345ec5f83231ee486dd66a1baadce274db88
+          docker pull "${postgres_image}"
+          image_id=$("${lane_root}/venv/bin/python" -I -c \
+            'import json; print(json.load(open("build-result.json"))["data"]["image"])')
+          "${lane_root}/venv/bin/python" -I kafka_streams_postgres_cli_probe.py \
+            --checkout "${GITHUB_WORKSPACE}" --mode installed --image "${image_id}" \
+            --postgres-image "${postgres_image}" --evidence-dir "${lane_root}/postgres-evidence"
+
+      - name: Compare Git predictions with Kafka across three partitions
+        if: matrix.kafka-client == '2.15.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn -B -q -f runtimes/kafka-streams/pom.xml package
+          lane_root="${RUNNER_TEMP}/streamt-kafka-streams-installed"
+          cd "${lane_root}"
+          image_id=$("${lane_root}/venv/bin/python" -I -c \
+            'import json; print(json.load(open("build-result.json"))["data"]["image"])')
+          "${lane_root}/venv/bin/python" -I "${GITHUB_WORKSPACE}/experiments/filter-impact/review.py" \
+            --external --runner-dir "${GITHUB_WORKSPACE}/runtimes/kafka-streams/target"
+          "${lane_root}/venv/bin/python" -I kafka_streams_review_probe.py \
+            --checkout "${GITHUB_WORKSPACE}" --mode installed --image "${image_id}" \
+            --evidence-dir "${lane_root}/review-evidence"
+
       - name: Retain exact installed topology evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -844,6 +886,8 @@ jobs:
           name: kafka-streams-installed-${{ matrix.kafka-client }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/streamt-kafka-streams-installed/build-*.json
+            ${{ runner.temp }}/streamt-kafka-streams-installed/review-evidence/**/review.json
+            ${{ runner.temp }}/streamt-kafka-streams-installed/postgres-evidence/**/evidence.json
             ${{ runner.temp }}/streamt-kafka-streams-installed/evidence/**/evidence.json
             ${{ runner.temp }}/streamt-kafka-streams-installed/evidence/**/reviewed-plan.json
             ${{ runner.temp }}/streamt-kafka-streams-installed/evidence/**/reviewed-*.json
@@ -1812,6 +1856,11 @@ jobs:
 
       - name: Build documentation strictly
         run: mkdocs build --strict
+
+      - name: Check the site against the CLI and Java replay
+        run: |
+          mvn -B -q -f runtimes/kafka-streams/pom.xml -DskipTests package
+          python scripts/check_site.py --runner-dir runtimes/kafka-streams/target
 
       - name: Check generated project schema
         run: |

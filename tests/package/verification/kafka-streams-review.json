@@ -1,0 +1,111 @@
+{
+  "verification_version": 1,
+  "date": "2026-12-12",
+  "scope": "One local plaintext broker, fresh managed topics and local state. Same JSONL batch per threshold. Only fixtures were sent to Kafka.",
+  "mode": "installed",
+  "python": "3.12.12",
+  "kafka_client": "2.15.0",
+  "runner_image": "sha256:448b3d9e7e213413fdb899f43cf7baf6b0d5a00e43e5eee019d7652796f90553",
+  "broker_image": "apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837",
+  "harness_sha256": "073fb156bbd34464e72f293b5fa4ae8ce8db74b581871c70004ce1ae09773461",
+  "fixture_sha256": "c0ab9b2ab254fa1b0b7d052502d44f263c0a2270fee7fb960a5634e4e56262a8",
+  "plan_class_sha256": "3c8f4c13a882253f9d6af5b28ac51bf6ce3e7d6b13cbafdb6d41dbc4417c8807",
+  "compare_java_sha256": "5a9ede8b2345b43cc7e8dbe19319dcc654a61aa69246b61921788dcc621dfdc3",
+  "input_and_output_partitions_each": 3,
+  "read_committed": [
+    {
+      "threshold": 100,
+      "committed_input_offsets": [
+        6,
+        6,
+        6
+      ],
+      "emitted_lines": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        13,
+        15,
+        16,
+        17,
+        18
+      ]
+    },
+    {
+      "threshold": 200,
+      "committed_input_offsets": [
+        12,
+        12,
+        12
+      ],
+      "emitted_lines": [
+        6,
+        7,
+        8,
+        13,
+        15,
+        16,
+        17,
+        18
+      ]
+    },
+    {
+      "threshold": 100,
+      "committed_input_offsets": [
+        18,
+        18,
+        18
+      ],
+      "emitted_lines": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        13,
+        15,
+        16,
+        17,
+        18
+      ]
+    }
+  ],
+  "fixture_matches": [
+    {
+      "total": 18,
+      "emitted_before": 12,
+      "emitted_after": 8,
+      "removed": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "added": [],
+      "changed": []
+    },
+    {
+      "total": 18,
+      "emitted_before": 8,
+      "emitted_after": 12,
+      "removed": [],
+      "added": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "changed": []
+    }
+  ],
+  "output_schema_unchanged": true,
+  "fail_on_output_change_exit_code": 3,
+  "reviewed_replacements_preserved_positions_and_topic_ids": true,
+  "cleanup_verified": true
+}

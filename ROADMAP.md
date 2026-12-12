@@ -4,36 +4,60 @@ This roadmap is the project-level source of truth for sequencing work. Detailed
 requirements live in `docs/specs/`, and implementation checklists live in
 `docs/plans/`.
 
-## Paused on 2026-09-06: start here when resuming
+## Product direction, 2026-12-12
 
-The owner requested a written handoff and no further implementation until a
-new explicit request. Read the
-[resume handoff](docs/plans/2026-09-06-resume-handoff.md) before running tests,
-starting agents or changing the product. It records the saved checkpoint, the
-missing coupled Kafka/PostgreSQL acceptance script, evidence versions and
-remaining acceptance checks. The owner's subsequent commit/push request saves
-the existing work; it does not resume feature development.
+Give an organization a common Git workflow for its streaming systems. Each
+team can own a domain, define inputs and outputs, test a proposed change and
+promote an approved revision. The project graph should connect services across
+team and runtime boundaries. SQL is one authoring path. The same graph must
+include services that other tools build and deploy.
 
-After closing the current public runner lot, follow the
-[declared Git impact specification](docs/specs/declared-git-impact.md): safe
-Git snapshots, declaration comparison, downstream application impact, CLI and
-pull-request rendering. This sequence is planned work, not authorization to
-start it in the background.
+Start with [one existing topic and its consumer](docs/getting-started/first-review.md)
+or run `streamt demo` for [five teams sharing two flows](examples/streaming-org/README.md).
+The [six-week adoption experiment](docs/plans/2026-12-12-adoption.md) tests
+whether a second team will repeat the review and contribute an example.
+Follow the [GitOps guide](docs/guides/ci-cd.md) from a read-only pull request
+to a separate plan for each environment. The [product review](docs/plans/2026-12-12-product-review.md)
+sets out the competitive case and proposed pilot. Customer adoption and
+willingness to pay remain unverified.
 
-## Product direction
+### Next product decisions
 
-streamt is a framework for developing, testing, deploying, and evolving
-streaming applications as versioned projects. SQL is the first authoring path;
-custom applications and their dependencies belong in the same project model.
-Users can import existing resources as external declarations or add resources
-whose lifecycle streamt manages. Review, contracts, lineage, and exports support
-that development workflow.
+1. **Make adoption incremental.** Import one existing shared flow, record
+   unresolved consumers, and verify owners with each team. Time the work and
+   count missing service dependencies. Keep existing resources external.
+2. **Carry contracts between projects.** Publish a small versioned manifest
+   of public contracts and dependencies from one commit. Pin a producer
+   revision in a second project. Test a removed column across both repositories
+   and reject two authorities for the same physical resource. No shared
+   credentials or cross-project writes.
+3. **Connect promotion to evidence.** Record the exact deployed commit,
+   environment, plan checksum and observed result. Compare the next change
+   against the deployed revision, run the selected checks on a trusted build
+   and detect drift after deployment. Prove that retries preserve progress.
+4. **Validate platform fit.** Pilot on an existing authenticated Kafka cluster
+   with a separately deployed application. Use observed adoption gaps to
+   prioritize schema formats, runtime integrations and recovery work.
 
-The project does not aim to replace Terraform, Kubernetes operators, managed
-cloud control planes, observability systems, or data catalogs. It should
-integrate with them.
+These are proposed investments. The current comparison covers one project
+and the CLI requires an explicit invocation for deployment and drift checks.
+Automatic reconciliation, cross-repository contract resolution and managed
+deployment of arbitrary applications remain open.
 
-## Current execution order: 2026-09-05
+### Local verification
+
+[Hosted CI passed at the previous checkpoint](https://github.com/conduktor/streamt/actions/runs/34058340603).
+The current edits require their own hosted run.
+
+- [Git review](docs/specs/declared-git-impact.md) now includes both graphs,
+  owner and test selection, opt-in policies and a GitHub job summary.
+- [Kafka verification](tests/package/verification/kafka-streams-review.json)
+  compares offline predictions with committed records on three partitions
+  through two reviewed updates.
+- [Recovery verification](tests/package/verification/kafka-streams-public-cli.json)
+  covers local state and PostgreSQL 18.4 on a separate single-partition fixture.
+
+## Execution order agreed on 2026-09-05
 
 The owner approved bounded Kafka Streams productization with Docker execution.
 The [topology/runtime plan](docs/plans/2026-09-05-topology-runtime-execution.md)
@@ -57,23 +81,14 @@ remain deferred.
    progress evidence, durable checkpoints and interrupted-operation recovery.
 5. Complete declared Git base/head comparison and dependency impact reporting.
 
-Implemented: import provenance and declaration-only external planning, complete
-custom-application edges, declared/inferred contract compatibility, strict Kafka
-Streams compilation, maintained Java build assets, and managed create/no-op
-integration. Disposable real-Kafka acceptance passes from source and an installed
-wheel, including import, the managed starter, exact output/offset checks, and
-negative cases that preserve provider resources and ownership state. The same
-installed journey now passes its two-SDK CI gate. All 26 jobs passed for
-`991a035`, including real DataHub and Strimzi. Typed replacement evidence,
-reviewed format-6 binding and an internal journaled driver are implemented.
-Real source and installed tests prove continuation after a lost Docker-create
-response, with the same application and offsets. Local and PostgreSQL backends
-now support durable same-operation resume authorization with retained incident
-history. Public reviewed replacement, diagnosis and explicit resume are now
-implemented in this checkpoint. Local public acceptance passed;
-final installed-package verification, coupled Kafka/PostgreSQL CLI acceptance
-and exact-commit CI still need completion. The handoff above separates these
-pending gates from the older committed proof results.
+Steps 1–5 have local acceptance within the limits above. The installed public CLI tests exercise
+import, creation, an unchanged repeat, a reviewed filter update, interruption,
+diagnosis, explicit resume and a completed retry. An injected loss of the
+Docker-create response leaves one candidate. A fresh process verifies that
+candidate before continuing with the original operation. The PostgreSQL test
+also checks session lock release, atomic completion and read-only retries.
+Authenticated brokers, multi-broker failures and crash recovery during a Kafka
+transaction still require separate evidence.
 
 The immutable `0.1.0a1` [release procedure](docs/plans/2026-09-03-first-alpha-release.md)
 remains open and unchanged. External publication is not the next implementation
@@ -339,3 +354,11 @@ Target: close the loop between declared intent and runtime evidence.
 - Further Strimzi work, Kubernetes operators, Terraform/OpenTofu backends, and
   new catalog publishers. Keep existing tested exports working.
 - Custom-application builds or deployment until D2 selects their exact scope.
+
+## Website maintenance
+
+The landing page, onboarding and journal reuse the documentation build.
+[Material for MkDocs reports an end of maintenance on 5 May 2027](https://squidfunk.github.io/mkdocs-material/changelog/).
+Before then, test the templates, build hooks, search, feeds and existing
+URLs against a supported successor. Preserve the canonical article paths
+and run the same CLI report checks on both builds.

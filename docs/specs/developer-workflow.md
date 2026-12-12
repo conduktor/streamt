@@ -132,14 +132,13 @@ Git review compares declared versions. Live deployment planning checks the
 selected environment. The current offline plan assumes a fresh deployment; it
 is not a Git base/head comparison and cannot authorize `apply`.
 
-A semantic Git comparison and the existing GitHub Action can share a readable
-report once implemented. Neither replaces the real create/change/redeploy test.
-Protected or shared environments keep their reviewed-plan and state requirements.
-
-The [declared Git impact specification](declared-git-impact.md) records the
-proposed CLI, safe snapshot loading, contract evidence, downstream application
-impact and acceptance tests. It is planned for after the public runner lot;
-implementation is paused under the [resume handoff](../plans/2026-09-06-resume-handoff.md).
+The [declared Git comparison](declared-git-impact.md) and GitHub Action
+now share a report. They trace affected teams across declared applications,
+select related tests and flag explicit contract failures. A separate trusted
+job validates the approved revision and produces an environment-specific
+plan. See the [GitOps guide](../guides/ci-cd.md) for the workflow and
+[three-partition comparison](https://github.com/conduktor/streamt/blob/main/tests/package/verification/kafka-streams-review.json)
+for one test against live Kafka.
 
 The first update must change output behavior on the same application and
 resource identities. Define exactly how the selected backend handles shutdown,

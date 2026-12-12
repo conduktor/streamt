@@ -1,11 +1,14 @@
 site_name: streamt
-site_description: Develop, test, and deploy streaming applications as versioned projects
+site_description: Open-source GitOps for Kafka and data streaming teams
 site_url: https://conduktor.github.io/streamt
 repo_url: https://github.com/conduktor/streamt
 repo_name: conduktor/streamt
 
 theme:
   name: material
+  custom_dir: web
+  favicon: assets/images/favicon.svg
+  logo: assets/images/streamt.svg
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -21,15 +24,10 @@ theme:
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
-  font:
-    text: Inter
-    code: JetBrains Mono
+  font: false
   icon:
     repo: fontawesome/brands/github
-    logo: material/water
   features:
-    - navigation.instant
-    - navigation.instant.progress
     - navigation.tracking
     - navigation.tabs
     - navigation.tabs.sticky
@@ -45,6 +43,9 @@ theme:
     - content.code.copy
     - content.code.annotate
     - content.tabs.link
+
+hooks:
+  - web/hooks.py
 
 plugins:
   - search
@@ -96,9 +97,6 @@ extra:
     - icon: fontawesome/brands/github
       link: https://github.com/conduktor/streamt
   generator: false
-  analytics:
-    provider: google
-    property: G-XXXXXXXXXX
 
 extra_css:
   - assets/stylesheets/extra.css
@@ -106,6 +104,8 @@ extra_css:
 nav:
   - Home: index.md
   - Getting Started:
+    - Documentation: documentation.md
+    - Your first Git review: getting-started/first-review.md
     - Installation: getting-started/installation.md
     - Quick Start: getting-started/quickstart.md
     - Kafka without Flink: getting-started/kafka-streams.md
@@ -137,7 +137,7 @@ nav:
     - Multi-Environment: guides/multi-environment.md
     - PostgreSQL Deployment State: guides/postgres-deployment-state.md
     - Deployment-State Recovery: guides/state-recovery.md
-    - CI/CD Integration: guides/ci-cd.md
+    - GitOps for streaming teams: guides/ci-cd.md
     - Conduktor Gateway: guides/gateway.md
     - Windowed Aggregations: guides/windowed-aggregations.md
     - Stream Joins: guides/stream-joins.md
@@ -158,3 +158,8 @@ nav:
     - DataHub v1.7.0 GMS Acceptance: specs/datahub-gms-v170-acceptance.md
     - Connector Explicit Removal: specs/connector-explicit-removal.md
     - Strimzi KafkaTopic Export: specs/strimzi-kafkatopic-export.md
+  - Blog:
+    - Blog: blog/index.md
+    - Consumer impact: blog/kafka-consumer-impact.md
+    - Schema compatibility: blog/kafka-schema-compatibility.md
+    - GitOps with Terraform: blog/kafka-gitops.md

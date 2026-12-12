@@ -1,0 +1,9 @@
+sources:
+  - name: inventory_updates
+    owner: inventory-team
+    description: Current stock levels, independent of the payment review flow.
+    ownership: {mode: external}
+    topic: inventory.levels.v1
+    columns:
+      - {name: sku, type: STRING, required: true}
+      - {name: available, type: BIGINT, required: true}

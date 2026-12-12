@@ -542,13 +542,18 @@ def status(
                         if not matches(streams_artifact.name):
                             continue
                         state = streams.get_job_state(streams_artifact)
-                        kafka_streams_jobs.append({
+                        runner_drift = streams.configuration_drift(streams_artifact, state)
+                        runner_entry: dict[str, object] = {
                             "name": streams_artifact.name, "application_id": streams_artifact.application_id,
                             "exists": state.exists, "container_id": state.container_id,
                             "status": state.status,
-                        })
+                        }
+                        if runner_drift:
+                            runner_entry["drift_categories"] = runner_drift
+                        kafka_streams_jobs.append(runner_entry)
                         if is_text:
-                            fmt.print(f"  Kafka Streams: {streams_artifact.name} ({state.status or 'missing'})")
+                            detail = f" [yellow]DRIFT[/yellow] ({', '.join(runner_drift)})" if runner_drift else ""
+                            fmt.print(f"  Kafka Streams: {streams_artifact.name} ({state.status or 'missing'}){detail}")
 
         # Connectors
         if status_artifacts.get("connectors"):
@@ -704,7 +709,10 @@ def status(
             )
             or any(topic["status"] != "OK" for topic in topics)
             or any(not job["exists"] or job["status"] != "RUNNING" for job in flink_jobs)
-            or any(not job["exists"] or job["status"] != "running" for job in kafka_streams_jobs)
+            or any(
+                not job["exists"] or job["status"] != "running" or job.get("drift_categories")
+                for job in kafka_streams_jobs
+            )
             or any(
                 not connector["exists"] or connector["status"] != "RUNNING"
                 for connector in connectors

@@ -1,0 +1,202 @@
+{
+  "verification_version": 1,
+  "date": "2026-12-12",
+  "scope": "Local macOS arm64. One plaintext Kafka 4.3.1 broker, one partition. Reviewed format 6. Filter 100 to 200.",
+  "package": {
+    "version": "0.1.0a1",
+    "distribution": "Local sdist, then wheel built from that sdist. Both installed clients match the checkout on all files counted below.",
+    "python": {
+      "files": 119,
+      "tree_sha256": "f2f1d75ca8fcaa31e83c1165d2cdcfe1444d33a9ed8a2a7cfc3a6deb994ebe8d"
+    },
+    "templates": {
+      "files": 3,
+      "tree_sha256": "68810ce0005e7c8241a5751a8396e312efb1ba32dd3bc19a1b62f26c01827a77"
+    },
+    "runner": {
+      "files": 14,
+      "tree_sha256": "5c9387bd173b841aa20949e37dc3fb696d1bed2babb9f0484f25a2dc48cc8588"
+    },
+    "sdist_sha256": "d62cf0749649427c020b57c8a49ede1864d80c23c03fc65ff0bffee0ed0a6b7d",
+    "wheel_sha256": "38af47d4eea3d307e2c2487d5c3d2be3f328eefc8f2b4e7023c89cefe248ec7b",
+    "tree_encoding": "SHA-256 of compact, sorted JSON mapping package-relative paths to file SHA-256 values"
+  },
+  "inputs": {
+    "runner_image": "sha256:448b3d9e7e213413fdb899f43cf7baf6b0d5a00e43e5eee019d7652796f90553",
+    "broker_image": "apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837",
+    "runner_version": "0.1.1",
+    "plan_version": 1,
+    "build_context_sha256": "sha256:46831266d360d989b97ce6502c845a6fca6a5eaf1cbd57688ee6a1bd0655ee18",
+    "postgres_image": "postgres@sha256:96d56f7f57c6aacd1fcb908bc83b345ec5f83231ee486dd66a1baadce274db88",
+    "harness_sha256": {
+      "kafka_streams_journey.py": "dc65f27456f94d083b833982e810f755976c97ffefa491bbd6de23c4a43e2b89",
+      "kafka_streams_replacement_executor_probe.py": "24597dc9211aadaca987c23e4824e5e568492bf04321ab0f10ed4e15cf38febb",
+      "kafka_streams_postgres_cli_probe.py": "0a45a0787c07ac1e9f2dddf77df556495ed20cf1d8e134d63f76773f21029809",
+      "kafka_streams_public_cli_probe.py": "933141e927149d7167fe5cdef95f2d127c0db2619948ccd85a1c9e3e9848c093"
+    }
+  },
+  "maintained_runner": {
+    "jvm_unit_tests_passed": 115,
+    "real_docker_tests_passed": 1,
+    "fixture": "9505bd302350",
+    "container_generations": 9,
+    "default_offsets_rejected": true,
+    "identity_mismatch_checks": 3,
+    "initial_committed_offset": 6,
+    "updated_committed_offset": 9,
+    "poison_committed_offset": 9,
+    "invalid_committed_offset_unchanged": 1000,
+    "clean_stop_checks": 2,
+    "output_ids": [
+      "a",
+      "d",
+      "e",
+      "g"
+    ],
+    "cleanup_verified": true
+  },
+  "public_cli": {
+    "local_state": "External import with lost create response, managed starter with lost create and control clear responses, direct successful replacement. Each verifies completed retries and a final no-op.",
+    "postgres_v2": "Managed starter only. An actual Docker create loses its response. Separate workers check pending status, resume, completed status and a completed retry. Final state and receipt share xmin. The ordinary no-op apply adds its own audit entries.",
+    "shared_results": {
+      "read_committed_outputs": [
+        {
+          "key_hex": "00ff",
+          "offset": 0,
+          "value": {
+            "amount": 120,
+            "id": "a"
+          }
+        },
+        {
+          "key_hex": "01fe",
+          "offset": 2,
+          "value": {
+            "amount": 250,
+            "id": "after-high"
+          }
+        },
+        {
+          "key_hex": null,
+          "offset": 3,
+          "value": {
+            "amount": 300,
+            "id": "after-null-key"
+          }
+        }
+      ],
+      "postgres_operation_events": [
+        "intent",
+        "progress_started",
+        "progress_checkpoint",
+        "progress_checkpoint",
+        "recovery_required",
+        "operation_resumed",
+        "progress_checkpoint",
+        "progress_completed",
+        "succeeded"
+      ],
+      "committed_before": 5,
+      "committed_after": 8,
+      "state_serial_before": 1,
+      "state_serial_after": 2,
+      "diagnosis_and_completed_retry_read_only": true
+    },
+    "runs": [
+      {
+        "mode": "source",
+        "client": "2.16.2",
+        "librdkafka": "2.16.0",
+        "python": "3.12.12",
+        "backend": "local",
+        "run": "07d852319444",
+        "completed": "2026-12-12T15:17:47Z",
+        "accepted": true,
+        "worker_processes": 13,
+        "cleanup_verified": true,
+        "raw_evidence_sha256": "6a1e506cec5c03c5f7b2a5f2d88e02ed442d12d6c11054fb06f1345829d0010f"
+      },
+      {
+        "mode": "source",
+        "client": "2.16.2",
+        "librdkafka": "2.16.0",
+        "python": "3.12.12",
+        "backend": "postgres",
+        "run": "6e56cb554adb",
+        "completed": "2026-12-12T15:15:44Z",
+        "accepted": true,
+        "worker_processes": 5,
+        "cleanup_verified": true,
+        "raw_evidence_sha256": "49521b0208810baf13d960c67af0d9a68b17604f42762c7e53cbcf5e4b0c5726",
+        "psycopg": "3.3.10",
+        "postgres": "18.4",
+        "distinct_sessions": 5
+      },
+      {
+        "mode": "installed",
+        "client": "2.13.2",
+        "librdkafka": "2.13.2",
+        "python": "3.12.12",
+        "backend": "local",
+        "run": "cd3297427952",
+        "completed": "2026-12-12T15:17:14Z",
+        "accepted": true,
+        "worker_processes": 13,
+        "cleanup_verified": true,
+        "raw_evidence_sha256": "aca2259964b92af699b34b3187e1737e96f88bd88a6c34e5cb01aaea4f641d7a"
+      },
+      {
+        "mode": "installed",
+        "client": "2.13.2",
+        "librdkafka": "2.13.2",
+        "python": "3.12.12",
+        "backend": "postgres",
+        "run": "0b0b9c8dc1d1",
+        "completed": "2026-12-12T15:18:04Z",
+        "accepted": true,
+        "worker_processes": 5,
+        "cleanup_verified": true,
+        "raw_evidence_sha256": "808dceda998c29bf3dec988859bb0c4e8428cc0cb4d7ee4887c9375edf7ae9e5",
+        "psycopg": "3.3.10",
+        "postgres": "18.4",
+        "distinct_sessions": 5
+      },
+      {
+        "mode": "installed",
+        "client": "2.15.0",
+        "librdkafka": "2.15.0",
+        "python": "3.12.12",
+        "backend": "local",
+        "run": "adc475b2e899",
+        "completed": "2026-12-12T15:18:04Z",
+        "accepted": true,
+        "worker_processes": 13,
+        "cleanup_verified": true,
+        "raw_evidence_sha256": "ca9a84c36b903fe62f53099f78086dec89ed1809954bcdec656bb24f0bb46d5e"
+      },
+      {
+        "mode": "installed",
+        "client": "2.15.0",
+        "librdkafka": "2.15.0",
+        "python": "3.12.12",
+        "backend": "postgres",
+        "run": "d68cc36b1cef",
+        "completed": "2026-12-12T15:16:03Z",
+        "accepted": true,
+        "worker_processes": 5,
+        "cleanup_verified": true,
+        "raw_evidence_sha256": "b2d24c6de5ab733506fcec0e088991ed3f246c59c60cb40ccef588cf4970a500",
+        "psycopg": "3.3.10",
+        "postgres": "18.4",
+        "distinct_sessions": 5
+      }
+    ]
+  },
+  "outside_scope": [
+    "SIGKILL or broker failure",
+    "multi-partition and authenticated Kafka",
+    "PostgreSQL import or loss of COMMIT response in the coupled test",
+    "HA, savepoints, stateful changes and continuous availability",
+    "hosted CI for these local edits"
+  ]
+}

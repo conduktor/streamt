@@ -1,0 +1,101 @@
+{% extends "site.html" %}
+{% block content %}
+<section class="hero">
+  <img class="current" src="{{ 'assets/images/stream.webp'|url }}" width="2220" height="1498" alt="" fetchpriority="high"
+       srcset="{{ 'assets/images/stream-small.webp'|url }} 1020w, {{ 'assets/images/stream.webp'|url }} 2220w"
+       sizes="(max-width: 760px) 112vw, 76vw">
+  <div class="shell hero-inner">
+    <div class="intro">
+      <div class="eyeline">{{ icon("git-branch",16) }} Open source <i></i> Apache 2.0</div>
+      <h1>GitOps for<br>data streaming<span>.</span></h1>
+      <p>Review Kafka changes in Git. See who’s affected and which events could disappear before you deploy.</p>
+      <div class="actions"><a class="button primary" href="#review">Try the demo {{ icon("arrow-down") }}</a>
+      <a class="button outline" href="{{ 'getting-started/first-review/'|url }}">Map a topic {{ icon("arrow-right") }}</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="shell review" id="review" aria-labelledby="review-title">
+  <div class="review-heading">
+    <h2 id="review-title">Who’s affected by this change?</h2>
+    <div class="switch" aria-label="Choose a change" role="group">
+      <button type="button" data-scenario="filter" aria-pressed="true" aria-controls="filter">{{ icon('code',16) }} Change a filter</button>
+      <button type="button" data-scenario="contract" aria-pressed="false" aria-controls="contract">{{ icon('file-diff',16) }} Remove a field</button>
+    </div>
+  </div>
+  {% for kind, report in reviews.items() %}
+  {% set sql = kind == "filter" %}
+  {% set sel = report.declarations.selection %}
+  {% set path = report.declarations.impacts|map(attribute="path")|longest %}
+  {% set issues = report.declarations.breakages %}
+  <div class="case" id="{{kind}}">
+    <div class="patch">
+      <div class="panel-head">{{icon("git-pull-request",17)}} <span>{{ 'models/payments.yml' if sql else 'sources/risk.yml' }}</span><small>Proposed change</small></div>
+      <div class="patch-body">
+        <h3>{{ 'Raise the payment threshold' if sql else 'Drop the reason code' }}</h3>
+        <p>{% if sql %}Payments raises the minimum for a risk check from $100 to $200. The output schema stays the same.{% else %}Risk removes a field from its decisions topic. The Operations service still reads that field.{% endif %}</p>
+        <div class="code-diff" aria-label="File changes">{% if sql %}
+          <code>  SELECT payment_id, amount_cents</code>
+          <code>  FROM {{ '{{ source("payment_events") }}' }}</code>
+          <code class="minus">- WHERE paid = TRUE AND amount_cents &gt;= 10000</code>
+          <code class="plus">+ WHERE paid = TRUE AND amount_cents &gt;= 20000</code>
+        {% else %}
+          <code>  columns:</code>
+          <code>    - {name: payment_id, type: STRING, required: true}</code>
+          <code>    - {name: needs_review, type: BOOLEAN, required: true}</code>
+          <code class="minus">-   - {name: reason_code, type: STRING, required: true}</code>
+        {% endif %}</div>
+      </div>
+    </div>
+    <section class="impact" aria-label="Example CLI result">
+      <div class="panel-head">{{icon("workflow",17)}} Impact report<a href="{{ ('assets/reviews/' ~ kind ~ '.json')|url }}" target="_blank" rel="noopener" aria-label="View JSON for the {{kind}} report in a new tab">View JSON {{icon('arrow-up-right',14)}}</a></div>
+      <div class="impact-body">
+        <div class="teams"><strong>{{ sel.owners|length }} teams to review</strong>
+          {% for owner in sel.owners %}<span>{{owner|replace('-team','')|capitalize}}</span>{% endfor %}
+        </div>
+        <ol class="trail" aria-label="Downstream path">
+          {% for hop in path %}
+          {% set parts = hop.split(':') %}
+          <li>{{ icon("code" if parts[0] == "model" else "stack" if parts[0] == "source" else "package",16) }}
+            <code>{{parts[1]}}</code>
+            <small>{{ "SQL model" if parts[0] == "model" else "Topic" if parts[0] == "source" else "Application" }}</small>
+          </li>
+          {% endfor %}
+        </ol>
+        {% if issues %}<p class="verdict broken">{{icon('x-circle')}} <span><b>Contract broken.</b> {{issues[0].issue.resource.split(':')[1]}} requires <code>{{issues[0].issue.column}}</code>.</span></p>
+        {% else %}<p class="verdict caution">{{icon('alert')}} <span><b>{{removed|length}} payments stop reaching Risk.</b> The output schema is unchanged.</span></p>{% endif %}
+      </div>
+    </section>
+    {% if sql %}
+    {% set sample = replay.fixtures %}
+    <div class="replayed">
+      <div><strong>Recorded replay</strong><span>Of {{sample.total}} sample payments, {{sample.emitted_before}} passed before and {{sample.emitted_after}} after. Risk loses
+        {% for payment in removed %}{{ " and " if not loop.first }}the ${{ "%.2f"|format(payment.amount_cents / 100) }} payment{% endfor %}.</span></div>
+      <a href="{{ 'assets/reviews/replay.json'|url }}" class="inklink">Replay JSON {{icon('arrow-up-right',15)}}</a>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <div class="evidence"><span>These reports follow declared dependencies. <a href="{{ 'getting-started/first-review/'|url }}#replay-the-sample-payments">Reproduce the replay</a> with the Java runner.</span>
+    <a class="inklink" href="{{ 'streamt-example.zip'|url }}" download>{{icon("download",16)}} Download the project</a></div>
+</section>
+
+<section class="workflow" id="workflow"><div class="shell workflow-inner">
+  <div><h2>Start with one<br> shared stream.</h2><p>Keep the topics, tools and applications you already run. Give teams a common way to propose, test and ship changes.</p>
+  <a class="inklink" href="{{ 'guides/ci-cd/'|url }}">Explore the GitOps workflow {{icon('arrow-right',17)}}</a></div>
+  <div class="steps">
+    {% for label, details, command in [
+      ("Map a flow you already have", "Declare an external topic and the service that reads it. Record its owner and required fields. The existing deployment stays in place.", "streamt lineage"),
+      ("Review changes in the pull request", "Check two committed revisions offline. Surface missing references, identify affected owners and choose which violations should block a merge.", "streamt diff --base main --head HEAD --fail-on breaking"),
+      ("Promote an approved revision", "Validate your trusted commit and run tests. Review a fresh online plan for each environment before applying supported changes. Check health after deployment.", "streamt plan --env staging --out staging.plan.json")
+    ] %}
+    <details name="stages" {% if loop.first %}open{% endif %}><summary><span>0{{loop.index}}</span>{{ label }}{{icon("chevron-down",18)}}</summary><div><p>{{ details }}</p><code>{{command}}</code></div></details>
+    {% endfor %}
+  </div>
+</div></section>
+<section class="shell stories">
+  <div class="section-title"><h2>From the blog</h2><a class="inklink" href="{{ 'blog/'|url }}">All articles {{icon('arrow-right',17)}}</a></div>
+  {{ post_list() }}
+</section>
+{% include 'partials/start.html' %}
+{% endblock %}

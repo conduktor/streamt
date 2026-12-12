@@ -1,0 +1,21 @@
+apiVersion: streamt.dev/v1alpha1
+project:
+  name: streaming_org
+  version: "1.0.0"
+  description: Shared Kafka declarations for payment reviews and inventory alerts.
+
+# Offline example. Replace these placeholders before any deployment.
+runtime:
+  kafka:
+    bootstrap_servers: localhost:9092
+    bootstrap_servers_internal: broker:19092
+  kafka_streams:
+    backend: docker
+    image: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    initial_offset: earliest
+
+rules:
+  models:
+    require_owner: true
+    require_description: true
+    require_tests: true

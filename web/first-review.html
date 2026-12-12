@@ -1,0 +1,38 @@
+{% extends 'site.html' %}
+{% block content %}
+<section class="shell starter">
+  <a class="inklink back" href="{{ 'documentation/'|url }}">{{ icon("arrow-left",16) }} Documentation</a>
+  <h1>Review your first Kafka change<span>.</span></h1>
+  <p>Pick a topic and one service that reads it. Create a project locally in your browser. No broker connection or credentials required.</p>
+  <div class="builder">
+    <div class="inputs">
+      <h2>Map one dependency</h2>
+      <noscript>Download the sample and edit its names locally. Turn on JavaScript to customize it here.</noscript>
+      <div class="fields">
+        {% for key, label, default, pattern in [
+          ('topic', 'Kafka topic', 'risk.decisions.v1', '(?![.]{1,2}$)[a-zA-Z0-9._\\-]{1,249}'),
+          ('producer', 'Topic owner', 'risk-team', '[a-zA-Z][a-zA-Z0-9._\\-]{0,63}'),
+          ('service', 'Consumer application', 'case_router', '(?!input_events$)[a-zA-Z][a-zA-Z0-9_]{0,62}'),
+          ('consumer', 'Consumer owner', 'operations-team', '[a-zA-Z][a-zA-Z0-9._\\-]{0,63}'),
+          ('field', 'Required field', 'reason_code', '[a-zA-Z][a-zA-Z0-9_]{0,62}')
+        ] %}
+        <label>{{label}}<input type="text" id="{{key}}" autocomplete="off" required spellcheck="false" value="{{default}}" pattern="{{pattern}}"></label>
+        {% endfor %}
+        <label>Field type<select id="type">{% for t in ['STRING', 'BIGINT', 'BOOLEAN', 'INT', 'DOUBLE'] %}<option>{{t}}</option>{% endfor %}</select></label>
+      </div>
+      <p id="hint" aria-live="polite">Use letters, numbers and underscores for application and field names. Start with a letter.</p>
+      <a href="{{ 'assets/stream_project.yml'|url }}" class="button primary" id="download" download="stream_project.yml">{{icon("download",17)}} Download YAML</a>
+    </div>
+    <div class="output">
+      <div class="panel-head">{{icon("file-code",16)}} stream_project.yml</div>
+      <pre><code id="yaml">{{starter|e}}</code></pre>
+    </div>
+  </div>
+  <div class="request" hidden>
+    <h2>Ask the consumer team</h2>
+    <p>Paste this note into your internal pull request. The names stay in this browser until you choose to share them.</p>
+    <div class="message"><p id="request-text"></p>{{copy('', 'Copy review request')}}</div>
+  </div>
+  <div class="prose">{{page.content}}</div>
+</section>
+{% endblock %}

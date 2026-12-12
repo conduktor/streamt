@@ -5,7 +5,11 @@ description: Understanding streamt's key abstractions and how they work together
 
 # Core Concepts
 
-streamt is built around a few key abstractions that work together to define streaming pipelines. This page provides an overview of these concepts and how they relate to each other.
+A project records what teams intend to run and which contracts join their
+systems. Ownership of a service and permission for streamt to change a resource
+are separate decisions. A declared external application can connect two topics
+in the graph without giving streamt control over its deployment.
+[Follow one change across teams](../guides/ci-cd.md).
 
 ## The Big Picture
 
@@ -27,6 +31,7 @@ graph TB
     subgraph "Infrastructure"
         K[Kafka Topics]
         F[Flink Jobs]
+        KS[Kafka Streams Jobs]
         CO[Connectors]
         G[Gateway Rules]
     end
@@ -39,6 +44,7 @@ graph TB
     D --> C
     C --> K
     C --> F
+    C --> KS
     C --> CO
     C --> G
 
@@ -115,9 +121,9 @@ Models can reference sources with `{{ source("name") }}` or other models with `{
 
 | Type | When | How |
 |------|------|-----|
-| `schema` | At compile time | Validates structure and constraints |
-| `sample` | On demand | Consumes N messages, runs assertions |
-| `continuous` | Always running | Flink job monitoring in real-time |
+| `schema` | On demand, offline | Checks assertion structure and declared column names |
+| `sample` | On demand | Checks up to N committed JSON messages |
+| `continuous` | On demand | Checks the state of a deployed Flink monitoring job |
 
 ```yaml
 tests:

@@ -1,0 +1,12 @@
+exposures:
+  - name: case_router
+    type: application
+    role: consumer
+    owner: operations-team
+    description: Routes flagged payments to a queue based on the decision reason.
+    consumer_group: case-router-v1
+    consumes: [{source: risk_decisions}]
+    columns:
+      - {name: payment_id, type: STRING}
+      - {name: needs_review, type: BOOLEAN}
+      - {name: reason_code, type: STRING}

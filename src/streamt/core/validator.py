@@ -9,6 +9,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Optional, SupportsIndex, SupportsInt
 
 from streamt.core import errors
+from streamt.core.contract_types import known_declared_contract_type, normalize_contract_type
 from streamt.core.models import (
     DataResidencyRules,
     MaterializedType,
@@ -26,53 +27,6 @@ if TYPE_CHECKING:
     from streamt.deployer.schema_registry import SchemaRegistryDeployer
 
 logger = logging.getLogger(__name__)
-
-_CONTRACT_TYPE_GROUPS: dict[str, str] = {
-    "STRING": "string",
-    "VARCHAR": "string",
-    "TEXT": "string",
-    "CHAR": "string",
-    "INT": "int",
-    "INTEGER": "int",
-    "SMALLINT": "int",
-    "TINYINT": "int",
-    "BIGINT": "bigint",
-    "LONG": "bigint",
-    "DOUBLE": "float",
-    "FLOAT": "float",
-    "DECIMAL": "float",
-    "NUMERIC": "float",
-    "REAL": "float",
-    "BOOLEAN": "boolean",
-    "BOOL": "boolean",
-    "TIMESTAMP": "timestamp",
-    "DATETIME": "timestamp",
-    "DATE": "date",
-    "TIME": "time",
-    "BYTES": "bytes",
-}
-
-
-def _normalize_contract_type(t: str) -> str:
-    """Normalize a SQL type string for contract compatibility comparison."""
-    base = t.split("(")[0].upper().strip()
-    return _CONTRACT_TYPE_GROUPS.get(base, base.lower())
-
-
-def _known_declared_contract_type(value: str | None) -> str | None:
-    """Compare recognized local type families without guessing unknown schemas.
-
-    This reuses the contract aliases, not a precision, nullability, or runtime
-    compatibility proof. Complex and undeclared types remain unknown.
-    """
-    if (
-        not value
-        or value.split("(")[0].upper().strip() not in _CONTRACT_TYPE_GROUPS
-        or re.fullmatch(r"\s*[A-Za-z]+\s*(?:\(\s*\d+\s*(?:,\s*\d+\s*)?\))?\s*", value) is None
-    ):
-        return None
-    return _normalize_contract_type(value)
-
 
 class ValidationLevel(str, Enum):
     """Validation message level."""
@@ -757,8 +711,8 @@ class ProjectValidator:
                     continue
 
                 if col_spec.type:
-                    declared_norm = _normalize_contract_type(col_spec.type)
-                    inferred_norm = _normalize_contract_type(inferred_map[col_name])
+                    declared_norm = normalize_contract_type(col_spec.type)
+                    inferred_norm = normalize_contract_type(inferred_map[col_name])
                     if declared_norm != inferred_norm:
                         msg = (
                             f"Column '{col_name}' in model '{model.name}': "
@@ -821,8 +775,8 @@ class ProjectValidator:
                             f"exposure '{exposure.name}'",
                         )
                         continue
-                    expected = _known_declared_contract_type(column.type)
-                    actual = _known_declared_contract_type(declared[column.name])
+                    expected = known_declared_contract_type(column.type)
+                    actual = known_declared_contract_type(declared[column.name])
                     if expected is not None and actual is not None and expected != actual:
                         self.result.add_error(
                             "CONTRACT_CONSUMER_TYPE_MISMATCH",

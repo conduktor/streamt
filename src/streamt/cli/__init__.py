@@ -45,9 +45,9 @@ class _LazyGroup(click.Group):
 @click.option("--verbose", "-v", is_flag=True, help="Enable debug-level output")
 @click.pass_context
 def main(ctx: click.Context, output: str, quiet: bool, verbose: bool) -> None:
-    """streamt - dbt for streaming.
+    """Manage streaming applications, contracts and tests in Git.
 
-    Declarative streaming pipelines for Kafka, Flink, and Connect.
+    Try a cross-team review with streamt demo. Use diff --base and --head on your own project.
 
     Use --output json for machine-readable output (LLM agents, CI/CD).
     """
@@ -79,6 +79,7 @@ _COMMANDS = (
     ("docs", "streamt.cli.commands.docs", "docs"),
     ("envs", "streamt.cli.commands.envs", "envs"),
     ("diff", "streamt.cli.commands.diff", "diff_resources"),
+    ("demo", "streamt.cli.commands.demo", "demo"),
     ("build", "streamt.cli.commands.build", "build"),
     ("runtime", "streamt.cli.commands.runtime", "runtime"),
     ("init", "streamt.cli.commands.init", "init"),

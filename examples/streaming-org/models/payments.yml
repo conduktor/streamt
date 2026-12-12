@@ -1,0 +1,18 @@
+models:
+  - name: review_candidates
+    owner: payments-team
+    description: Paid transactions that qualify for additional risk checks.
+    ownership: {mode: managed}
+    materialized: topic
+    executor: kafka_streams
+    sql: |
+      SELECT payment_id, amount_cents
+      FROM {{ source("payment_events") }}
+      WHERE paid = TRUE AND amount_cents >= 10000
+    columns:
+      - {name: payment_id, type: STRING, required: true}
+      - {name: amount_cents, type: BIGINT, required: true}
+    topic:
+      name: payments.review-candidates.v1
+      partitions: 1
+      replication_factor: 1

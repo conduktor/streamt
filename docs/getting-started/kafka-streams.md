@@ -15,7 +15,7 @@ raw_orders (managed topic)
     -> fraud_app (external application declaration; metadata only)
 ```
 
-The SQL runner does not need Flink or ksqlDB. It executes a restricted plan with
+The SQL runner can run directly against Kafka without Flink. It executes a restricted plan with
 STRING, BOOLEAN, and signed 64-bit BIGINT fields in raw JSON records. Joins,
 windows, aggregations, nested JSON, and arbitrary functions are not supported.
 The [Flink walkthrough](quickstart.md) remains available, and `streamt init`
@@ -109,13 +109,15 @@ scheduling, and health remain outside streamt's control.
 
 ```bash
 streamt validate --strict
+streamt test --type schema
 streamt lineage
 streamt compile --dry-run
 streamt plan --offline
 ```
 
-The offline plan assumes the managed resources are absent: two topics and one
-Kafka Streams job. It does not contact Kafka/Docker or compare live state.
+The schema test checks the assertion structure and declared column names.
+It never reads Kafka records. The offline plan assumes the two topics and
+the Kafka Streams job are absent. It does not contact Kafka/Docker or compare live state.
 Compilation produces no Flink job and needs no Schema Registry for this path.
 
 ## Create and verify
@@ -151,6 +153,12 @@ are dropped. These are append-stream semantics, not table/upsert semantics.
 
 ## Review and apply a filter change
 
+Both versions expose the same `id` and `amount` fields to `fraud_app`.
+Before deploying, ask the declared owner (`payments-team`) whether the fraud
+service can miss paid orders between 100 and 199. The
+[offline example](https://github.com/conduktor/streamt/tree/main/experiments/filter-impact)
+runs both filters on the same seven synthetic orders.
+
 In `stream_project.yml`, change `amount >= 100` to `amount >= 200` while keeping
 the projection, topics and runtime unchanged:
 
@@ -168,6 +176,11 @@ runner and starts its replacement using the same application ID and retained
 offsets. This introduces a processing pause. It neither resets progress nor
 retracts records already emitted. New records use the changed filter; the final
 plan should show no changes.
+
+After a successful update, use the generated README to send new paid orders
+for 150 and 200. The old 150 remains visible. Of the two new orders, only 200
+should appear in committed output. This checks the inclusive boundary. The
+starter's original order of 200 is unpaid and would fail either predicate.
 
 Direct apply, selectors, mixed mutations and `--force` cannot bypass this
 contract. Keep the reviewed file until the operation has completed. If apply

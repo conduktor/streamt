@@ -11,6 +11,8 @@ Complete reference for all streamt CLI commands.
 
 | Goal | Command | Needs Kafka? |
 |------|---------|:------------:|
+| Try a cross-team review | [`demo`](#demo) | No |
+| Compare two commits in your project | [`diff --base … --head …`](#diff) | No |
 | Check YAML is valid | `validate` | No |
 | Generate SQL/JSON artifacts | `compile` | No |
 | Package artifacts + manifest + checksums | `build` | No |
@@ -20,7 +22,7 @@ Complete reference for all streamt CLI commands.
 | Export DataHub metadata-file proposals | `docs datahub` | No |
 | Export OpenLineage design metadata | `docs openlineage` | No |
 | Declare existing Kafka topics as external sources | `import` | **Yes** |
-| See what would change on deploy | `plan` | **Yes** |
+| See what would change on deploy | `plan` | Yes, except with `--offline` |
 | Compare local vs deployed state | `diff` | **Yes** |
 | Initialize configured PostgreSQL state | `state init` | No |
 | Migrate configured PostgreSQL state to schema v2 | `state migrate-postgres-v2` | No |
@@ -46,12 +48,16 @@ streamt [OPTIONS] COMMAND [ARGS]
 
 Options:
   --output, -o FORMAT   Output format: text (default) or json
+  --quiet, -q           Suppress output except errors
+  --verbose, -v         Enable debug logging
   --version            Show version and exit
   --help               Show help message and exit
 ```
 
 !!! info "Environment Selection"
-    In multi-environment mode, specify the target environment with `--env` or the `STREAMT_ENV` variable. The CLI flag takes precedence over the environment variable.
+    For live commands, `--env` takes precedence over `STREAMT_ENV`.
+    Git review requires explicit `--env` for multi-environment projects.
+    The demo uses its own single-environment example.
 
 ### Structured JSON Output
 
@@ -94,6 +100,37 @@ tokens are never included.
 This makes streamt suitable for LLM agents, CI/CD pipelines, and programmatic integrations.
 
 ## Commands
+
+### demo
+
+Review a change in an isolated, temporary Git repository using the bundled
+five-team example. Run from any directory after [installing this prerelease](../getting-started/installation.md).
+Use a POSIX system with Git supporting `--no-lazy-fetch`. The default comparison
+requires no local project, Kafka, credentials, Docker or Java.
+
+```bash
+streamt demo
+streamt -o json demo --scenario contract
+streamt demo --write payments-review
+streamt validate --strict -p payments-review
+streamt test --type schema -p payments-review
+```
+
+| Option | Behavior |
+| --- | --- |
+| `--scenario filter` | Default. Payments raises a threshold. The review follows a custom service to Operations and selects two tests. |
+| `--runner-dir PATH` | Optional for the filter scenario only. [Replay the five bundled payments](../getting-started/first-review.md#replay-the-sample-payments) and generated cases using a trusted Kafka Streams Java build. |
+| `--scenario contract` | Risk removes `reason_code`, which the downstream case router requires. |
+| `--fail-on breaking` | Reject a new contract break with exit code 3. Both scenarios return 0 by default on a successful comparison. |
+| `--write PATH` | Save the original YAML and sample payments to a new directory after a successful, unblocked review. Existing destinations are refused. The export excludes Git history and proposed changes. |
+
+The demo selects tests without running them. JSON includes the [Git comparison](#diff)
+and `data.demo` with `scenario`, `summary` and `exported`. A policy rejection
+retains the report, sets `status` to `error` and skips the export.
+
+To review your own Kafka topic, follow the [first review guide](../getting-started/first-review.md).
+
+---
 
 ### init
 
@@ -474,39 +511,89 @@ mapping, file-safety, compatibility, and unsupported boundaries.
 
 ### diff
 
-Compare local definitions against deployed state.
+Without Git flags, `streamt diff` compares topic existence and selected topic
+settings against live Kafka. With both Git refs it reads two exact committed
+projects offline. Neither mode writes deployment state.
 
 ```bash
-streamt diff [OPTIONS]
-```
-
-**Options:**
-
-| Option | Description |
-|--------|-------------|
-| `--project-dir PATH` | Project directory |
-| `--env ENV` | Target environment (multi-env mode) |
-
-**Examples:**
-
-```bash
-# Show all diffs
 streamt diff
-
-# JSON output for CI
-streamt -o json diff
+streamt diff -p data/payments --base main --head feature/orders --env staging
+streamt -o json diff --base HEAD~1 --head HEAD --fail-on breaking --fail-on unowned
+streamt diff --base HEAD~1 --head HEAD --markdown
 ```
 
-**Output:**
+Use a POSIX runner with Git supporting `--no-lazy-fetch`. Make both commits
+and their objects available first. The command never fetches, checks out
+a revision, reads the index, loads dotenv, renders project templates or
+contacts providers in Git mode. It compares the same relative project path
+on both sides. Specify `--env` for projects with committed environments.
+The live command's `STREAMT_ENV` fallback does not apply.
 
-```
-Topics:
-  ~ orders.clean.v1: partitions 6 → 12
-  = orders.metrics.v1: no changes
+| Option | Behavior in Git mode |
+| --- | --- |
+| `--base`, `--head` | Required pair of local refs, commit IDs or ancestor revisions. No implicit merge base. |
+| `-p`, `--project-dir` | One project path, defaulting to the current directory. It can be absent on one side. |
+| `--markdown` | Human-readable pull request summary. Mutually exclusive with global `-o json`. |
+| `--fail-on` | Repeat for any of `breaking`, `unowned`, `untested`, `output-change`. |
+| `--model`, `--runner-dir` | Use together to execute a single Kafka Streams model on generated inputs with a trusted local Java build. |
+| `--events` | Also replay a local UTF-8 JSONL file, one event per line. Requires both replay flags. |
 
-Flink Jobs:
-  + order_metrics: new
+JSON places `kind: declared_git` and `version: 1` under `data`. The full
+commit IDs are `data.base` and `data.head`. Under `data.declarations`:
+
+- `changes` lists logical additions, removals and changed fields without raw
+  SQL or configuration. `impacts` retains one shortest path per origin,
+  affected resource and side. The display caps paths at 500 and length at 32.
+- `selection` lists affected resources, owners from both revisions, relevant
+  tests from the proposed revision, unowned applications and untested models.
+  Full selection continues when the path list is truncated. Tests are selected
+  without running them. A project-wide setting can select the whole project.
+- `breakages` distinguishes new, existing and resolved missing references,
+  missing consumer or schema-test columns and known consumer type mismatches.
+  Requiredness changes are flagged for review. Application requirements
+  currently express column names and types only.
+- `coverage_gaps` flags uncertainty, including opaque macros, missing schema
+  evidence and suppressed owner labels. Names and simple owner identifiers
+  are public metadata. Keep secrets out of these fields.
+
+The [CI guide](../guides/ci-cd.md) describes the three declaration policies.
+`output-change` rejects observed additions, removals or different serialized
+output bytes in either replay set. Exit 0 means the report completed with no
+selected policy rejection. Exit 3 retains the report and lists failed policies
+in `data.rejected_by`. A missing object, unusable declaration or failed replay
+is an error. No report can be used with `apply --plan`.
+
+#### Compare output locally
+
+Build the runner from a trusted streamt checkout with Maven and a JDK 17+.
+Keep that build outside any untrusted checkout. The directory supplied to
+`--runner-dir` contains executable Java classes and dependencies. Never point
+it at a pull request's build output. Use synthetic or sanitized local fixtures.
+
+```bash
+# From the trusted streamt checkout
+mvn -q -f runtimes/kafka-streams/pom.xml package
+runner="$PWD/runtimes/kafka-streams/target"
+python examples/streaming-org/demo.py --runner-dir "$runner"
+
+# From your own project with two committed versions
+streamt diff --base HEAD~1 --head HEAD --model eligible_orders \
+  --runner-dir "$runner" --events sample_events.jsonl --fail-on output-change
 ```
+
+The Java runner evaluates both compiled transforms on the same inputs.
+`data.replay.fixtures` uses one-based JSONL line numbers. The optional file
+must contain 1–1,000 nonblank lines totaling at most 1 MiB. Generated probes
+vary each field around a candidate row for each filter. `data.replay.generated`
+uses separate case numbers. A filter changing from `>=` to `>` may differ only
+at the boundary. Counts describe those cases alone. No event values are printed.
+
+Replay requires matching flat JSON input schemas (1–64 fields), one literal
+`source()` or `ref()` per statement and the supported projection/filter subset.
+SQL is limited to 8,192 characters per side and 64 predicates combined.
+Replay compares individual input values. It does not run another team's
+service, certify an upgrade, test delivery or estimate production volumes.
+See [implementation limits](../specs/declared-git-impact.md).
 
 ---
 
@@ -553,8 +640,8 @@ streamt plan --env staging --out staging.plan.json
     Use `--offline` to preview a fresh deployment without connecting to Kafka or other infrastructure. Managed resources are assumed absent and planned as creates; external declarations remain no-ops. Offline plan files cannot authorize `apply`; generate an online plan with live evidence before mutation.
 
 Online planning reports ordered `safety_blockers` for Kafka partition
-reductions, incompatible schemas, and Flink job updates. A blocked plan still
-exits successfully and can be saved for review; its JSON data sets
+reductions, incompatible schemas, and Flink job updates. These ordinary blocked plans
+exit successfully and can be saved for review. Their JSON data sets
 `is_apply_blocked: true`. Reviewed plan format version 5 includes these blockers,
 an exact ownership-state reference, and canonical ordered action evidence in its
 integrity checksum. Version 1 through 4 files cannot authorize apply and are
@@ -564,7 +651,9 @@ A sole supported Kafka Streams predicate update uses reviewed format 6. Online
 planning observes the full current project and binds the exact owned generation,
 retained volume, provider identities and offset lower bounds. Use `--out` to save
 that evidence; only `apply --plan` can execute it. Other plans retain format 5.
-Selections, mixed mutations and unsupported runner changes remain blocked.
+Replacement preparation fails with exit code 1 for mixed mutations, unsupported
+changes or insufficient evidence. It writes no new plan file. Check the exit
+code before using the path, which may still hold an older file.
 The JSON `kafka_streams_replacement` field reports whether the plan file was saved
 and supplies the required next commands. Offline plans never authorize replacement.
 
@@ -1070,22 +1159,18 @@ use `W112_OPENLINEAGE_EMIT_FAILED` without changing the test output or exit
 status. This lifecycle describes the finite streamt invocation, not completion
 of a deployed streaming job. See [OpenLineage integration](openlineage.md).
 
-**Output:**
+**Example output**
 
+```text
+PASS: eligible_orders_required_id
+  Checked assertion structure and declared column names only
+
+1 passed, 0 failed
 ```
-Running tests...
 
-Schema Tests:
-  ✓ orders_schema_validation (3 assertions)
-
-Sample Tests:
-  ✓ orders_data_quality (1000 messages)
-
-Continuous Tests:
-  ○ orders_monitoring (deployed)
-
-Results: 2 passed, 0 failed, 1 deployed
-```
+JSON `data.results` includes the scope message for schema checks, the actual
+`sample_size` for sampled records and per-test `warnings` when applicable.
+See [tests](../concepts/tests.md) for supported assertions and failure cases.
 
 ---
 
@@ -1716,6 +1801,11 @@ streamt status --lag --filter "orders*"
 # Health check (exit 1 if anything unhealthy)
 streamt status --health
 ```
+
+Kafka Streams entries keep the observed process status in `status`. A paused
+container reports `paused`. A running container can also have `drift_categories`
+in JSON (`artifact`, `plan`, `image`, `network`). Either condition fails
+`--health`. Verify fresh output separately to check processing progress.
 
 Filtering happens before provider connections. JSON `data.observation_scope` is
 `managed` or `managed_and_external`. Unobserved external sources have `exists: null`

@@ -1,0 +1,23 @@
+{% extends 'site.html' %}
+{% block content %}
+<article class="story">
+  <header class="shell article-head">
+    <div>
+      <a class="inklink back" href="{{ 'blog/'|url }}">{{icon("arrow-left",16)}} All articles</a>
+      <h1>{{ page.meta.title|e }}</h1>
+      <div class="byline">Conduktor <span>/</span> <time datetime="{{page.meta.date}}">{{page.meta.date|publication}}</time> <span>/</span> {{page.meta.category}}</div>
+    </div>
+    <img alt="" src="{{ ('assets/images/' ~ page.meta.slug ~ '.webp')|url }}" width="400" height="240">
+  </header>
+  <div class="shell article-layout">
+    <aside><nav aria-label="Article contents">
+      <strong>On this page</strong>
+      {% for h in page.toc %}<a href="#{{h.id}}">{{ h.title|striptags }}</a>{% endfor %}
+      <a class="inklink" href="{{ '.'|url }}#review">Try the demo {{icon("arrow-right",15)}}</a>
+    </nav></aside>
+    <div class="prose">{{ page.content }}</div>
+  </div>
+</article>
+{% include 'partials/start.html' %}
+<section class="shell stories"><h2>Keep reading</h2>{{post_list(page.url)}}</section>
+{% endblock %}

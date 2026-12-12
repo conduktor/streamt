@@ -1,0 +1,22 @@
+apiVersion: streamt.dev/v1alpha1
+project:
+  name: first_review
+  version: "1.0.0"
+runtime:
+  kafka:
+    bootstrap_servers: localhost:9092
+sources:
+  - name: input_events
+    topic: "risk.decisions.v1"
+    ownership: {mode: external}
+    owner: "risk-team"
+    columns:
+      - {name: "reason_code", type: STRING, required: true}
+exposures:
+  - name: "case_router"
+    type: application
+    role: consumer
+    owner: "operations-team"
+    consumes: [{source: input_events}]
+    columns:
+      - {name: "reason_code", type: STRING}

@@ -9,6 +9,7 @@ are not enabled.
 
 | System | Compile | Observe or discover | Direct plan/apply | Current boundary |
 | --- | --- | --- | --- | --- |
+| Git review and GitHub Action | Static declarations and optional CLI Java fixture replay | Two local Git commits | No | One project and explicit environment at a time. Reports affected owners, tests, missing references and column mismatches. The review action only reads declarations. The default plan action remains separate. See [GitOps](../guides/ci-cd.md). |
 | Apache Kafka / compatible brokers | Yes | Topics, consumer groups, lag, no-clobber source import | Topics | Topic changes include canonical downstream graph and consumer evidence. Local ownership state and single-topic adoption are supported; deletion by absence and shared-CI locking are disabled. |
 | Confluent Schema Registry / compatible API | Yes | Subjects, versions, references, compatibility, single-subject adoption | Register source schemas | Registry-incompatible updates are classified schema-breaking and blocked. Compatible updates remain risky until downstream column/contract impact exists. Adoption is state-only and fail-closed; subject deletion is disabled. |
 | Apache Flink REST + SQL Gateway | Yes | Job status and metrics | Submit new jobs; plan existing updates | Existing updates and resubmissions are classified state-migration-requiring and blocked until a savepoint-safe or explicitly stateless workflow exists. Adoption is not supported: current status cannot prove SQL or managed execution settings. |
@@ -55,7 +56,10 @@ managed safety reads and deployment-state access remain enabled. See the
 The historical [Kafka Streams proof](../specs/kafka-streams-execution-proof.md)
 remains separate from the maintained runner. The public predicate-update and
 same-operation-resume workflow has its own real Kafka/Docker acceptance, separate
-from standalone Java clean-restart tests. Broader lifecycle transitions remain
+from standalone Java clean-restart tests. The
+[public CLI test record](https://github.com/conduktor/streamt/blob/main/tests/package/verification/kafka-streams-public-cli.json)
+covers imported and fresh inputs with local state. The coupled PostgreSQL 18.4
+test covers a fresh input and loss of a Docker-create response. Broader lifecycle transitions remain
 blocked until their own acceptance gates pass.
 The maintained runner has real local plaintext Kafka acceptance; authenticated
 TLS/SASL brokers, transactional crash recovery and multipartition lifecycle

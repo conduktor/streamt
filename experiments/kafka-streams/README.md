@@ -125,6 +125,11 @@ not test a crash during a transaction, rebalances, concurrent old/new runners,
 broker failure, state migration, schema evolution, rollback, or throughput.
 Those gaps remain even if this test passes.
 
+The [December 2026 rerun](verification/2026-12-12-local.json) reproduced
+the four output IDs, the committed offsets of 6, 9 and 9 and cleanup of the
+broker and its three volumes. See the [maintained CLI evidence](../../tests/package/verification/kafka-streams-public-cli.json)
+for the separate product implementation.
+
 The [reviewed verification record](verification/2026-09-05-reviewed.json) contains
 the observed versions and output: 60 Python tests, 35 JVM unit tests, and one
 Kafka acceptance test passed. That run also verifies removal of its three
@@ -133,9 +138,8 @@ is retained with its cleanup limitation stated explicitly.
 
 ## Decision after the proof
 
-Review the actual records and failure evidence before deciding whether to
-maintain a runtime. If this route is selected, the next work is the product
-contract: explicit executor choice, capability checks, offset-loss policy,
-artifact distribution, and a reviewed update/recovery protocol. Keep SQL
-expansion and stateful operations out of that first decision. An existing SQL
-runtime remains an alternative when broader SQL is needed.
+The [maintained runner](../../runtimes/kafka-streams/README.md) now uses
+explicit initial offsets, a fixed image and a reviewed replacement protocol.
+This historical proof still uses its original offset policy. For an offline
+comparison using the maintained Java evaluator, run the
+[filter experiment](../filter-impact/README.md).

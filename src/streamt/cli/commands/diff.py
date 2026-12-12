@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Optional
 
 import click
@@ -17,15 +18,92 @@ from streamt.output import StructuredError
 
 
 @click.command("diff")
-@click.option("--project-dir", "-p", type=click.Path(exists=True), help="Path to project directory")
+@click.option("--project-dir", "-p", type=click.Path(), help="Path to project directory")
 @click.option(
-    "--env", "-e", "environment", help="Target environment (reads from STREAMT_ENV if not set)"
+    "--env",
+    "-e",
+    "environment",
+    help="Committed environment in Git mode. Live mode defaults to STREAMT_ENV.",
+)
+@click.option("--base", help="Base Git commit or local ref. Requires --head.")
+@click.option("--head", help="Proposed Git commit or local ref. Requires --base.")
+@click.option("--markdown", is_flag=True, help="Print a Git review for a pull request summary.")
+@click.option(
+    "--model", "selected_model", help="Replay one Kafka Streams model on synthetic boundary cases."
+)
+@click.option(
+    "--events", type=click.Path(path_type=Path), help="Also replay a local JSONL fixture."
+)
+@click.option(
+    "--runner-dir",
+    type=click.Path(path_type=Path),
+    help="Trusted built Java target directory for replay.",
+)
+@click.option(
+    "--fail-on",
+    type=click.Choice(["breaking", "unowned", "untested", "output-change"]),
+    multiple=True,
+    help="Exit 3 when a selected Git review policy fails. Repeatable.",
 )
 @click.pass_context
 def diff_resources(
-    ctx: click.Context, project_dir: Optional[str], environment: Optional[str]
+    ctx: click.Context,
+    project_dir: Optional[str],
+    environment: Optional[str],
+    base: str | None,
+    head: str | None,
+    markdown: bool,
+    selected_model: str | None,
+    events: Path | None,
+    runner_dir: Path | None,
+    fail_on: tuple[str, ...],
 ) -> None:
-    """Compare declared resources against deployed state."""
+    """Compare with Kafka, or review two local commits offline using --base and --head."""
+    if (
+        markdown
+        or fail_on
+        or any(v is not None for v in (base, head, selected_model, events, runner_dir))
+    ):
+        from streamt.review import ReviewError
+        from streamt.review.report import review
+
+        fmt = make_formatter(ctx, "diff")
+        try:
+            if markdown and fmt.format == "json":
+                raise ReviewError("Choose either --markdown or JSON output.")
+            report = review(
+                Path(project_dir or "."),
+                base,
+                head,
+                environment,
+                selected_model,
+                runner_dir,
+                events,
+                fail_on,
+            )
+        except ReviewError as exc:
+            fmt.add_error(StructuredError(code="GIT_REVIEW_ERROR", message=str(exc)))
+            if fmt.format == "text":
+                click.echo(f"Error: {exc}", err=True)
+            fmt.flush()
+            ctx.exit(1)
+        if fmt.format == "json":
+            fmt.set_data(report.data())
+            if report.rejected_by:
+                fmt.add_error(
+                    StructuredError(
+                        code="REVIEW_BLOCKED", message="Review policy rejected this change."
+                    )
+                )
+            fmt.flush()
+        elif not fmt.quiet:
+            click.echo(report.render(markdown=markdown))
+        if report.rejected_by:
+            ctx.exit(3)
+        return
+
+    if project_dir is not None:
+        click.Path(exists=True).convert(project_dir, None, ctx)
     from streamt.core.parser import EnvVarError, ParseError, ProjectParser
 
     fmt = make_formatter(ctx, "diff")

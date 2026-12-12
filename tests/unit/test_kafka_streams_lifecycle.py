@@ -83,7 +83,11 @@ def _running(deployer, artifact):
             LABEL_ARTIFACT: artifact_checksum(artifact.to_dict()),
             LABEL_PLAN: lifecycle.runner_plan_hash(artifact.plan), LABEL_INPUT: INPUT, LABEL_OUTPUT: OUTPUT,
         }},
-        "State": {"Running": True, "ExitCode": 0, "StartedAt": "2026-09-05T10:00:00.000000000Z"},
+        "State": {
+            "Status": "running", "Running": True, "Paused": False, "Restarting": False,
+            "OOMKilled": False, "Dead": False, "Error": "", "ExitCode": 0,
+            "StartedAt": "2026-09-05T10:00:00.000000000Z",
+        },
     }
     deployer.docker.status_document.return_value = {
         "application_id": artifact.application_id, "runner_version": RUNNER_VERSION, "plan_version": 1,
@@ -194,13 +198,47 @@ def test_running_status_requires_exact_current_container_evidence(tmp_path, fiel
     _no_mutations(deployer)
 
 
-@pytest.mark.parametrize("field", ["StartedAt", "Running", "ExitCode"])
+@pytest.mark.parametrize("field", [
+    "StartedAt", "Running", "ExitCode", "Status", "Paused", "Restarting", "OOMKilled", "Dead", "Error",
+])
 def test_malformed_container_state_is_not_healthy(tmp_path, field):
     deployer, artifact = _fixture(tmp_path)
     _running(deployer, artifact)
     deployer.docker.inspect.return_value["State"].pop(field)
     with pytest.raises(lifecycle.KafkaStreamsLifecycleError):
         deployer.get_job_state(artifact)
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("Status", "paused"), ("Paused", True), ("Paused", 0), ("Restarting", True),
+    ("OOMKilled", True), ("Dead", True), ("Error", SECRET), ("ExitCode", 1),
+])
+def test_inconsistent_process_cannot_use_last_running_document(tmp_path, field, value):
+    deployer, artifact = _fixture(tmp_path)
+    _running(deployer, artifact)
+    deployer.docker.inspect.return_value["State"][field] = value
+    with pytest.raises(lifecycle.KafkaStreamsLifecycleError, match="inconsistent") as caught:
+        deployer.plan_job(artifact)
+    assert SECRET not in str(caught.value)
+    deployer.docker.status_document.assert_not_called()
+    _no_mutations(deployer)
+
+
+def test_paused_runner_cannot_pass_new_or_previous_noop_plan(tmp_path):
+    deployer, artifact = _fixture(tmp_path)
+    _running(deployer, artifact)
+    previous = deployer.plan_job(artifact)
+    assert previous.action == "none"
+    deployer.docker.inspect.return_value["State"].update(Status="paused", Paused=True)
+    deployer.docker.status_document.reset_mock()
+    current = deployer.plan_job(artifact)
+    assert current.current.status == "paused"
+    assert current.action != "none"
+    assert current.blocker
+    with pytest.raises(lifecycle.KafkaStreamsLifecycleError, match="changed after planning"):
+        deployer.apply_job(previous)
+    deployer.docker.status_document.assert_not_called()
+    _no_mutations(deployer)
 
 
 def test_status_one_nanosecond_before_start_is_not_current(tmp_path):

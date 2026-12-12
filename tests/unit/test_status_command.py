@@ -29,6 +29,8 @@ from streamt.deployer.kafka import (
     PartitionLag,
     TopicState,
 )
+from tests.unit.test_kafka_streams_lifecycle import _fixture as _runner_fixture
+from tests.unit.test_kafka_streams_lifecycle import _running as _set_runner_running
 
 
 def _project() -> MagicMock:
@@ -182,6 +184,41 @@ def test_health_treats_missing_job_with_no_status_as_unhealthy(tmp_path: Path) -
     assert json.loads(health_result.output)["data"]["flink_jobs"] == [
         {"name": "orders", "exists": False, "job_id": None, "status": None}
     ]
+
+
+@pytest.mark.parametrize(("scenario", "expected_status", "expected_drift"), [
+    ("healthy", "running", []), ("missing", None, []), ("paused", "paused", []),
+    ("predicate", "running", ["artifact", "plan"]),
+    ("image", "running", ["image"]), ("network", "running", ["network"]),
+])
+def test_runner_health_uses_process_and_desired_configuration(
+    tmp_path: Path, scenario: str, expected_status: str | None, expected_drift: list[str],
+) -> None:
+    runner, artifact = _runner_fixture(tmp_path)
+    _set_runner_running(runner, artifact)
+    container = runner.docker.inspect.return_value
+    desired = artifact.to_dict()
+    if scenario == "missing":
+        runner.docker.inspect.return_value = None
+    elif scenario == "paused":
+        container["State"].update(Status="paused", Paused=True)
+    elif scenario == "predicate":
+        desired["plan"]["predicates"][0]["value"] = 200
+    elif scenario == "image":
+        container["Image"] = "sha256:" + "e" * 64
+    elif scenario == "network":
+        container["HostConfig"]["NetworkMode"] = "f" * 64
+    artifacts = {"kafka_streams_jobs": [desired]}
+    with patch("streamt.cli.commands.status.make_kafka_streams_deployer", return_value=runner):
+        health = _invoke_status(tmp_path, artifacts, status_args=["--health"])
+        ordinary = _invoke_status(tmp_path, artifacts, json_output=False)
+    assert health.exit_code == (0 if scenario == "healthy" else 1), health.output
+    assert ordinary.exit_code == 0
+    assert ("DRIFT" in ordinary.output) == bool(expected_drift)
+    (job,) = json.loads(health.output)["data"]["kafka_streams_jobs"]
+    assert job["status"] == expected_status
+    assert job.get("drift_categories", []) == expected_drift
+    assert not runner.progress.mock_calls
 
 
 def test_health_treats_missing_schema_as_unhealthy(tmp_path: Path) -> None:

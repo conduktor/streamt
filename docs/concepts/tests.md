@@ -1,382 +1,120 @@
 ---
 title: Tests
-description: Validate data quality with schema, sample, and continuous tests
+description: Check declarations, sample committed JSON messages and inspect Flink monitoring jobs
 ---
 
 # Tests
 
-Tests validate that your streaming data meets quality expectations. streamt supports three test types for different validation needs.
+Choose the question you need to answer before interpreting a passing result.
 
-## Test Types
+| Command | What a pass means |
+|---------|-------------------|
+| `streamt test --type schema` | The assertion structure is valid. Where columns are declared, the referenced column names checked by the runner exist. |
+| `streamt test --type sample` | The assertions held on the reported number of committed Kafka records. |
+| `streamt test --type continuous` | The corresponding Flink monitoring job reported `RUNNING`. Its failure output must be checked separately. |
 
-| Type | When | How | Use Case |
-|------|------|-----|----------|
-| `schema` | Compile time | Validates structure | Schema constraints |
-| `sample` | On demand | Consumes N messages | Data quality checks |
-| `continuous` | Always running | Flink monitoring job | Real-time alerting |
+## Schema tests
 
-## Schema Tests
-
-Schema tests validate at compile time without consuming messages:
+The [Kafka Streams starter](../getting-started/kafka-streams.md) includes a
+structural test. Renaming the column in this assertion to a name missing
+from the declared column list makes it fail.
 
 ```yaml
 tests:
-  - name: orders_schema
-    model: orders_clean
+  - name: eligible_orders_required_id
+    model: eligible_orders
     type: schema
     assertions:
       - not_null:
-          columns: [order_id, customer_id, amount]
-
-      - accepted_values:
-          column: status
-          values: [pending, confirmed, shipped]
+          columns: [id]
 ```
 
-Run with:
+If the source or model declares no columns, the result explicitly reports a
+structure-only check. Schema tests never read records or contact Schema Registry.
+They cannot establish non-null values, uniqueness or runtime types. Use
+`streamt validate --check-schemas` for registry references and a sample test
+for record values.
+
+## Sample tests
+
+For the starter's **original** filter, check the output topic after producing
+the sample orders. Only one of the four inputs should have passed.
+
+```yaml
+tests:
+  - name: eligible_order_values
+    model: eligible_orders
+    type: sample
+    sample_size: 1
+    assertions:
+      - not_null: {columns: [id, amount]}
+      - range: {column: amount, min: 100}
+```
+
+Run `streamt -o json test --type sample`. Inspect `data.results[].sample_size`
+for the actual count and `warnings` for a short sample. The runner uses a
+fresh consumer group, `read_committed` and the earliest retained offset,
+without auto-commit. It skips tombstones and expects UTF-8 JSON objects.
+The polling budget is ten seconds. A nonempty partial sample can pass with a
+warning. An empty sample fails. The default limit is 100 messages.
+
+A sample starts at retained history. If you raise the threshold to 200,
+previously emitted records of 150 are still valid historical output. To check
+a change, use controlled new inputs with distinct IDs and inspect the resulting
+records and offsets. Raising the assertion over all historical data would
+incorrectly reject old orders.
+
+### Supported sample assertions
+
+| Assertion | Sample rule |
+|-----------|-------------|
+| `not_null` | Every listed column must be present and non-null. |
+| `accepted_values` | The column must exist and its value must be in the list. Boolean `true` and numeric `1` are distinct. |
+| `range` | Each value must be a finite number within the inclusive bounds. Missing values, nulls, strings and booleans fail. Provide `min`, `max` or both. |
+| `unique_key` | A scalar field in the JSON value must be present and non-null. Every occurrence after the first counts as a duplicate. |
+
+```yaml
+tests:
+  - name: order_quality
+    model: orders_clean
+    type: sample
+    sample_size: 1000
+    assertions:
+      - accepted_values: {column: status, values: [pending, confirmed, shipped]}
+      - unique_key: {key: order_id, tolerance: 0.01}
+```
+
+For `unique_key`, the duplicate rate is the number of excess occurrences
+divided by the sample size. With 100 identical IDs, 99 count as duplicates.
+A rate equal to the tolerance passes. The tolerance defaults to zero and must
+be between zero and one. The check covers the whole sample.
+
+An empty assertion list, `unique_key.window` or an unsupported sample assertion
+such as `accepted_types`, `custom_sql`, `distribution` or `max_lag` fails
+before that test consumes messages. The YAML format also accepts declarations
+intended for other test types.
+
+## Continuous tests
+
+`streamt test --type continuous` queries Flink for the monitoring job.
+A missing job or an unavailable observation cannot establish success.
+`streamt test --deploy` currently warns and runs the local checks.
+Review generated monitoring SQL and the deployment plan separately.
+The command does not inspect violation records, execute alert handlers or
+guarantee that every declared assertion was compiled.
+
+## Running tests
 
 ```bash
 streamt test --type schema
-```
-
-## Sample Tests
-
-Sample tests consume actual messages and validate assertions:
-
-```yaml
-tests:
-  - name: orders_quality
-    model: orders_clean
-    type: sample
-    sample_size: 1000        # Consume 1000 messages
-
-    assertions:
-      - range:
-          column: amount
-          min: 0
-          max: 1000000
-
-      - unique_key:
-          key: order_id
-          tolerance: 0.01    # Allow 1% duplicates
-```
-
-Run with:
-
-```bash
-streamt test --type sample
-```
-
-## Continuous Tests
-
-Continuous tests deploy as Flink jobs for real-time monitoring:
-
-```yaml
-tests:
-  - name: orders_freshness
-    model: orders_clean
-    type: continuous
-
-    assertions:
-      - max_lag:
-          column: order_time
-          max_seconds: 300   # Alert if lag > 5 minutes
-
-      - throughput:
-          min_per_second: 2  # ~120/minute
-
-```
-
-Deploy with:
-
-```bash
-streamt test --deploy
-```
-
-## Assertions Reference
-
-### not_null
-
-Check that columns are never null:
-
-```yaml
-- not_null:
-    columns: [order_id, customer_id, amount]
-```
-
-### accepted_values
-
-Check that a column only contains allowed values:
-
-```yaml
-- accepted_values:
-    column: status
-    values: [pending, confirmed, shipped, delivered, cancelled]
-```
-
-### accepted_types
-
-Validate column data types:
-
-```yaml
-- accepted_types:
-    types:
-      order_id: string
-      amount: number
-      created_at: timestamp
-```
-
-**Supported types:** `string`, `number`, `int`, `bigint`, `boolean`, `timestamp`, `date`, `time`
-
-### range
-
-Check numeric values are within bounds:
-
-```yaml
-- range:
-    column: amount
-    min: 0
-    max: 1000000
-```
-
-### unique_key
-
-Validate uniqueness of a key:
-
-```yaml
-- unique_key:
-    key: order_id
-    tolerance: 0.0      # 0% duplicates allowed
-```
-
-Or with tolerance:
-
-```yaml
-- unique_key:
-    key: transaction_id
-    tolerance: 0.01     # Allow 1% duplicates (for exactly-once issues)
-```
-
-### custom_sql
-
-Write a SQL predicate that identifies invalid rows in a continuous test:
-
-```yaml
-- custom_sql:
-    name: negative_amount
-    where: amount < 0
-    detail_column: order_id
-```
-
-`where` is compiled into the monitoring query; `detail_column` identifies the
-value included with a violation.
-
-## Failure Actions
-
-Define what happens when tests fail:
-
-### Route to DLQ
-
-Declare a dead-letter topic for failed records:
-
-```yaml
-on_failure:
-  severity: error
-  actions:
-    - dlq:
-        topic: orders.dlq.v1
-```
-
-## Complete Test Example
-
-```yaml title="tests/orders_comprehensive.yml"
-tests:
-  # Schema validation (compile-time)
-  - name: orders_schema_validation
-    model: orders_clean
-    type: schema
-
-    assertions:
-      - not_null:
-          columns: [order_id, customer_id, amount, status]
-
-      - accepted_values:
-          column: status
-          values: [pending, confirmed, shipped, delivered, cancelled]
-
-      - accepted_values:
-          column: currency
-          values: [USD, EUR, GBP, JPY]
-
-  # Sample test (on-demand)
-  - name: orders_data_quality
-    model: orders_clean
-    type: sample
-    sample_size: 5000
-
-    assertions:
-      - range:
-          column: amount
-          min: 1
-          max: 10000000
-
-      - unique_key:
-          key: order_id
-          tolerance: 0.001
-
-      - distribution:
-          column: amount
-          buckets:
-            - min: 0
-              max: 100
-              expected_ratio: 0.3
-              tolerance: 0.1
-            - min: 100
-              max: 1000
-              expected_ratio: 0.5
-              tolerance: 0.1
-            - min: 1000
-              max: 100000
-              expected_ratio: 0.2
-              tolerance: 0.1
-
-  # Continuous monitoring (always-on)
-  - name: orders_monitoring
-    model: orders_clean
-    type: continuous
-
-    assertions:
-      - max_lag:
-          column: created_at
-          max_seconds: 180
-
-      - throughput:
-          min_per_second: 1          # ~60/minute
-          max_per_second: 100        # ~6000/minute
-
-```
-
-## Running Tests
-
-### Run All Tests
-
-```bash
-streamt test
-```
-
-### Filter by Type
-
-```bash
-streamt test --type schema
-streamt test --type sample
-streamt test --type continuous
-```
-
-### Filter by Model
-
-```bash
-streamt test --model orders_clean
-```
-
-### Deploy Continuous Tests
-
-```bash
-streamt test --deploy
-```
-
-### Check Test Status
-
-```bash
+streamt test --type sample --model eligible_orders
+streamt -o json test
 streamt test --coverage
 ```
 
-## Test Output
+Coverage counts models with a test declaration. The CLI exits with a failure
+if a selected test fails. An empty selection returns a zero total, so CI
+should also check `data.total` when a specific test must run.
 
-```bash
-$ streamt test
-
-Running tests...
-
-Schema Tests:
-  ✓ orders_schema_validation (3 assertions)
-  ✓ customers_schema_validation (2 assertions)
-
-Sample Tests:
-  ✓ orders_data_quality (1000 messages, 4 assertions)
-  ✗ orders_uniqueness - FAILED
-    → unique_key: order_id has 2.3% duplicates (tolerance: 0.1%)
-
-Continuous Tests:
-  ○ orders_monitoring - DEPLOYED (Flink job: running)
-  ○ revenue_alerting - DEPLOYED (Flink job: running)
-
-Results: 3 passed, 1 failed, 2 deployed
-```
-
-## Best Practices
-
-### 1. Layer Your Tests
-
-```yaml
-# Layer 1: Schema (fast, always run)
-- type: schema
-  assertions: [not_null, accepted_values]
-
-# Layer 2: Sample (medium, run periodically)
-- type: sample
-  assertions: [range, unique_key, distribution]
-
-# Layer 3: Continuous (slow, always-on monitoring)
-- type: continuous
-  assertions: [max_lag, throughput]
-```
-
-### 2. Set Meaningful Thresholds
-
-```yaml
-# Consider your data characteristics
-- unique_key:
-    key: event_id
-    tolerance: 0.001   # 0.1% for high-volume with rare duplicates
-
-- throughput:
-    min_per_second: 2     # Based on actual expected volume
-```
-
-### 3. Test Critical Paths
-
-Focus tests on business-critical data:
-
-```yaml
-# Test payment data rigorously
-- name: payments_critical
-  model: payments_validated
-  type: schema
-  assertions:
-    - not_null: { columns: [payment_id, amount, status] }
-    - range: { column: amount, min: 1 }
-    - unique_key: { key: payment_id, tolerance: 0 }
-```
-
-### 4. Use DLQ for Bad Data
-
-```yaml
-on_failure:
-  - dlq:
-      topic: payments.dlq.v1
-      include_error: true
-      include_metadata: true
-```
-
-### 5. Alert Appropriately
-
-```yaml
-# Alert integrations are not implemented yet. Route failures to a DLQ and
-# connect your existing monitoring system to that topic.
-```
-
-## Next Steps
-
-- [Exposures](exposures.md) — Document downstream consumers
-- [Governance Rules](../reference/governance.md) — Enforce test requirements
-- [CLI Reference](../reference/cli.md) — Test command options
+For downstream dependencies, see [exposures](exposures.md).
+For control of event emission, see [OpenLineage](../reference/openlineage.md).

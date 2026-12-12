@@ -1,4 +1,4 @@
-name: Deploy Documentation
+name: Deploy streamt site
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - 'docs/**'
+      - 'web/**'
+      - 'examples/streaming-org/**'
+      - 'scripts/check_site.py'
       - 'mkdocs.yml'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
@@ -44,10 +47,15 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install mkdocs mkdocs-material pymdown-extensions
+          pip install -e ".[docs]"
 
       - name: Build documentation
         run: mkdocs build --strict
+
+      - name: Check the site against the CLI and Java replay
+        run: |
+          mvn -B -q -f runtimes/kafka-streams/pom.xml -DskipTests package
+          python scripts/check_site.py --runner-dir runtimes/kafka-streams/target
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

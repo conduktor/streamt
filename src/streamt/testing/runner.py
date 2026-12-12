@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 import uuid
 from dataclasses import dataclass
@@ -137,11 +138,89 @@ def _parse_assertions(assertions: object) -> tuple[list[_ParsedAssertion], list[
     return parsed, errors
 
 
+def _sample_errors(assertions: list[_ParsedAssertion]) -> list[str]:
+    """Refuse checks the sample runner cannot actually evaluate before reading Kafka."""
+    errors: list[str] = []
+    for assertion in assertions:
+        config = assertion.config
+        if isinstance(config, NotNullAssertion):
+            if not config.columns:
+                errors.append("not_null requires at least one column")
+        elif isinstance(config, AcceptedValuesAssertion):
+            if not config.values:
+                errors.append("accepted_values requires at least one value")
+        elif isinstance(config, RangeAssertion):
+            bounds = [bound for bound in (config.min, config.max) if bound is not None]
+            if not bounds or not all(math.isfinite(bound) for bound in bounds):
+                errors.append("range requires finite bounds and at least one of min or max")
+            elif config.min is not None and config.max is not None and config.min > config.max:
+                errors.append("range min must not exceed max")
+        elif isinstance(config, UniqueKeyAssertion):
+            if config.window is not None:
+                errors.append("Sample unique_key checks the whole sample and cannot use a window")
+            if config.tolerance is not None and not 0 <= config.tolerance <= 1:
+                errors.append("unique_key tolerance must be between 0 and 1")
+        else:
+            errors.append(f"Unsupported sample assertion '{assertion.assertion_type}'")
+    return errors
+
+
+def schema_declaration_errors(raw: object, declared: set[str]) -> tuple[list[str], list[str]]:
+    """Check assertion structure and return missing columns without executing a test."""
+    assertions, errors = _parse_assertions(raw)
+    missing: list[str] = []
+    for assertion in assertions:
+        config = assertion.config
+        if isinstance(config, NotNullAssertion):
+            names = config.columns
+        elif isinstance(config, AcceptedTypesAssertion):
+            names = list(config.types)
+        elif isinstance(config, UniqueKeyAssertion):
+            names = [config.key]
+        elif isinstance(
+            config,
+            (AcceptedValuesAssertion, RangeAssertion, MaxLagAssertion,
+             DistributionAssertion, ForeignKeyAssertion),
+        ):
+            names = [config.column]
+        else:
+            continue
+        if not names:
+            errors.append(f"{assertion.assertion_type} requires at least one column")
+        if declared:
+            for name in names:
+                if name not in declared:
+                    missing.append(name)
+
+    return errors, missing
+
+
+def has_review_assertions(kind: str, assertions: object, sample_size: object) -> bool:
+    """Exclude empty checks and samples the runner would reject before reading records."""
+    parsed, errors = _parse_assertions(assertions)
+    if not parsed or errors:
+        return False
+    if kind == "sample":
+        return not _sample_errors(parsed) and (
+            sample_size is None or (isinstance(sample_size, int) and sample_size > 0)
+        )
+    for assertion in parsed:
+        config = assertion.config
+        if isinstance(config, NotNullAssertion) and not config.columns:
+            continue
+        if isinstance(config, AcceptedTypesAssertion) and not config.types:
+            continue
+        if isinstance(config, AcceptedValuesAssertion) and not config.values:
+            continue
+        return True
+    return False
+
+
 class TestRunner:
     """Runner for streamt tests.
 
     Supports three test types:
-    - schema: Validates data types and constraints against Schema Registry
+    - schema: Checks assertion structure and explicitly declared columns offline
     - sample: Consumes N messages from Kafka and validates assertions
     - continuous: Reports status of deployed Flink monitoring jobs
     """
@@ -174,60 +253,28 @@ class TestRunner:
         return results
 
     def _run_schema_test(self, test: DataTest) -> dict[str, object]:
-        """Run a schema test.
-
-        Schema tests validate that the data conforms to expected types
-        and constraints. Ideally checks against Schema Registry.
-        """
-        errors: list[str] = []
-
-        # Get the model/source being tested
-        model = self.project.get_model(test.model)
-        source = self.project.get_source(test.model) if not model else None
-
-        if not model and not source:
+        """Check local declaration structure without consulting a registry or records."""
+        target = self.project.get_model(test.model) or self.project.get_source(test.model)
+        if target is None:
             return {
                 "name": test.name,
                 "status": "failed",
                 "errors": [f"Model/source '{test.model}' not found"],
             }
 
-        parsed_assertions, assertion_errors = _parse_assertions(test.assertions)
-        if assertion_errors:
-            return {
-                "name": test.name,
-                "status": "failed",
-                "errors": assertion_errors,
-            }
-
-        # Check if Schema Registry is configured
-        if self.project.runtime.schema_registry:
-            # Would validate against Schema Registry
-            # For now, validate assertion structure
-            for assertion in parsed_assertions:
-                if assertion.assertion_type == "not_null" and isinstance(
-                    assertion.config, NotNullAssertion
-                ):
-                    if not assertion.config.columns:
-                        errors.append("not_null assertion requires 'columns' list")
-
-                elif assertion.assertion_type == "accepted_types" and isinstance(
-                    assertion.config, AcceptedTypesAssertion
-                ):
-                    if not assertion.config.types:
-                        errors.append("accepted_types assertion requires 'types' mapping")
-
+        declared = {column.name for column in target.columns or []}
+        errors, missing = schema_declaration_errors(test.assertions, declared)
+        errors.extend(f"Column '{name}' is missing from '{test.model}' declarations" for name in missing)
         if errors:
-            return {
-                "name": test.name,
-                "status": "failed",
-                "errors": errors,
-            }
+            return {"name": test.name, "status": "failed", "errors": errors}
 
         return {
             "name": test.name,
             "status": "passed",
-            "message": "Schema validation passed (structural check only)",
+            "message": (
+                "Checked assertion structure and declared column names only"
+                if declared else "Checked assertion structure only (no declared columns)"
+            ),
         }
 
     def _run_sample_test(self, test: DataTest) -> dict[str, object]:
@@ -235,8 +282,7 @@ class TestRunner:
         errors: list[str] = []
         warnings: list[str] = []
 
-        # Get sample size
-        sample_size = test.sample_size or 100
+        sample_size = 100 if test.sample_size is None else test.sample_size
 
         # Get the model/source and determine topic
         topic = self._get_topic_for_test(test.model)
@@ -248,6 +294,11 @@ class TestRunner:
             }
 
         parsed_assertions, assertion_errors = _parse_assertions(test.assertions)
+        assertion_errors.extend(_sample_errors(parsed_assertions))
+        if not test.assertions:
+            assertion_errors.append("Sample tests require at least one assertion")
+        if sample_size <= 0:
+            assertion_errors.append("sample_size must be positive")
         if assertion_errors:
             return {
                 "name": test.name,
@@ -267,11 +318,11 @@ class TestRunner:
                     "sample_size": 0,
                 }
 
-            # Run assertions against sampled messages
-            assertion_results: list[AssertionResult] = []
+            if len(messages) < sample_size:
+                warnings.append(f"Sample ended after {len(messages)} of {sample_size} requested messages")
+
             for assertion in parsed_assertions:
                 result = self._run_assertion(assertion, messages)
-                assertion_results.append(result)
 
                 if not result.get("passed", False):
                     errors.extend(result.get("errors", []))
@@ -386,6 +437,7 @@ class TestRunner:
                 "group.id": f"streamt-sample-{uuid.uuid4()}",
                 "auto.offset.reset": "earliest",
                 "enable.auto.commit": False,
+                "isolation.level": "read_committed",
                 "log_level": 0,
             }
         )
@@ -443,10 +495,8 @@ class TestRunner:
         ):
             return self._assert_unique_key(assertion.config, messages)
         return {
-            "passed": True,
-            "warnings": [
-                f"Unknown assertion type '{assertion.assertion_type}' - skipped"
-            ],
+            "passed": False,
+            "errors": [f"Unsupported sample assertion '{assertion.assertion_type}'"],
         }
 
     def _assert_not_null(
@@ -458,13 +508,13 @@ class TestRunner:
 
         for message in messages:
             for column in config.columns:
-                if column in message and message[column] is None:
+                if message.get(column) is None:
                     null_counts[column] += 1
 
         for column, count in null_counts.items():
             if count > 0:
                 errors.append(
-                    f"Column '{column}' has {count} null values in {len(messages)} messages"
+                    f"Column '{column}' has {count} missing or null values in {len(messages)} messages"
                 )
 
         return {"passed": len(errors) == 0, "errors": errors}
@@ -474,20 +524,16 @@ class TestRunner:
     ) -> AssertionResult:
         """Assert that a column only contains accepted values."""
         errors: list[str] = []
-        invalid_values: set[str] = set()
-
+        invalid = 0
         for message in messages:
-            if config.column in message:
-                value = message[config.column]
-                if not any(value == accepted for accepted in config.values):
-                    invalid_values.add(str(value))
-
-        if invalid_values:
-            sample = list(invalid_values)[:5]
-            errors.append(
-                f"Column '{config.column}' has {len(invalid_values)} invalid values. "
-                f"Sample: {sample}"
-            )
+            value = message.get(config.column)
+            if config.column not in message or not any(
+                isinstance(value, bool) == isinstance(accepted, bool) and value == accepted
+                for accepted in config.values
+            ):
+                invalid += 1
+        if invalid:
+            errors.append(f"Column '{config.column}' has {invalid} missing or invalid values")
 
         return {"passed": len(errors) == 0, "errors": errors}
 
@@ -496,17 +542,25 @@ class TestRunner:
     ) -> AssertionResult:
         """Assert that a column's values fall within a range."""
         errors: list[str] = []
-        violations: dict[str, int] = {"below_min": 0, "above_max": 0}
+        violations: dict[str, int] = {"below_min": 0, "above_max": 0, "invalid": 0}
 
         for message in messages:
-            if config.column in message:
-                value = message[config.column]
-                if isinstance(value, (int, float)):
-                    if config.min is not None and value < config.min:
-                        violations["below_min"] += 1
-                    if config.max is not None and value > config.max:
-                        violations["above_max"] += 1
+            value = message.get(config.column)
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or (isinstance(value, float) and not math.isfinite(value))
+            ):
+                violations["invalid"] += 1
+                continue
+            if config.min is not None and value < config.min:
+                violations["below_min"] += 1
+            if config.max is not None and value > config.max:
+                violations["above_max"] += 1
 
+        if violations["invalid"]:
+            errors.append(
+                f"Column '{config.column}' has {violations['invalid']} missing or non-numeric values"
+            )
         if violations["below_min"] > 0:
             errors.append(
                 f"Column '{config.column}' has {violations['below_min']} values "
@@ -526,20 +580,23 @@ class TestRunner:
         """Assert that a key is unique within the sample."""
         tolerance = config.tolerance or 0.0
         errors: list[str] = []
-        seen: dict[object, int] = {}
-
+        seen: set[tuple[bool, object]] = set()
+        duplicates = 0
         for message in messages:
-            if config.key in message:
-                value = message[config.key]
-                try:
-                    seen[value] = seen.get(value, 0) + 1
-                except TypeError:
-                    errors.append(
-                        f"Key '{config.key}' contains a non-scalar value that cannot be "
-                        "checked for uniqueness"
-                    )
+            value = message.get(config.key)
+            if not isinstance(value, (str, int, float, bool)) or (
+                isinstance(value, float) and not math.isfinite(value)
+            ):
+                return {
+                    "passed": False,
+                    "errors": [f"Key '{config.key}' must be present, non-null and scalar"],
+                }
+            # Python considers True equal to 1, but they are distinct JSON values.
+            key = (isinstance(value, bool), value)
+            if key in seen:
+                duplicates += 1
+            seen.add(key)
 
-        duplicates = sum(1 for count in seen.values() if count > 1)
         duplicate_rate = duplicates / len(messages) if messages else 0
 
         if duplicate_rate > tolerance:

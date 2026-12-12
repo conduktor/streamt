@@ -1,31 +1,43 @@
 ---
 title: Installation
-description: How to install streamt and its dependencies
+description: Install the streamt alpha from Git and review two example changes offline with Python and Git.
 ---
 
 # Installation
 
-This guide covers installing streamt and setting up your local development environment.
+This is a source prerelease. For the offline demo and Git review, use
+Python 3.10–3.14, pip and Git with `--no-lazy-fetch` support on macOS or
+Linux. The installation downloads dependencies. The demo runs locally
+without a broker, Java, Docker or credentials.
 
-## Requirements
+## Install from a checkout
 
-- **Python 3.10–3.14** — the tested alpha interpreter range
-- **pip** or **uv** — for package management
-- **Git** — required while the alpha is installed directly from the repository
-- **Docker** (optional) — for local Kafka, Flink, and Connect
-
-## Preview Install
-
-The first PyPI alpha has not been published yet. Install the current preview
-directly from the repository:
+Run these commands from the root of a trusted
+[streamt checkout](https://github.com/conduktor/streamt) containing the
+`demo` command.
 
 ```bash
-python -m pip install "git+https://github.com/conduktor/streamt.git@main"
+git --no-lazy-fetch --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+streamt --version
+streamt demo
+streamt demo --scenario contract
 ```
 
-Replace `main` with an immutable commit SHA for CI or other reproducible
-environments. Once the first public release exists, the supported command will
-be `python -m pip install streamt`.
+The first review names Payments, Risk and Operations. The second identifies
+a field that Operations still needs. To see the effect of a blocking policy,
+run `streamt demo --scenario contract --fail-on breaking`. Exit 3 is expected.
+Then [review one of your own topics](first-review.md).
+
+For CI, install a reviewed Git revision in a clean environment. Replace
+`<trusted-commit-sha>` with its full published commit ID. Several development
+revisions can share the same prerelease version.
+
+```bash
+python -m pip install "git+https://github.com/conduktor/streamt.git@<trusted-commit-sha>"
+```
 
 ## Runtime Integrations
 
@@ -35,7 +47,7 @@ specific dependencies for PostgreSQL deployment-state administration are kept
 in an optional extra:
 
 ```bash
-python -m pip install "streamt[postgres] @ git+https://github.com/conduktor/streamt.git@main"
+python -m pip install "streamt[postgres] @ git+https://github.com/conduktor/streamt.git@<trusted-commit-sha>"
 ```
 
 The base package continues to support local deployment state without Psycopg.
@@ -69,38 +81,19 @@ workflow, restore-based rollback, and monitoring described in the
 
 ## Development Installation
 
-If you're contributing to streamt or want the latest development version:
+To develop streamt itself, use an editable install in your checkout's
+virtual environment.
 
 ```bash
-git clone https://github.com/conduktor/streamt.git
-cd streamt
 python -m pip install -e ".[dev]"
-```
-
-## Verify Installation
-
-Check that streamt is installed correctly:
-
-```bash
-streamt --version
-```
-
-You should see output like:
-
-```
-streamt, version 0.1.0a1
 ```
 
 ## Local Development Environment
 
-For local development and testing, we provide a Docker Compose stack with all dependencies:
+To try live integrations, start the optional Docker Compose stack from the
+repository root.
 
 ```bash
-# Clone the repository
-git clone https://github.com/conduktor/streamt.git
-cd streamt
-
-# Start the local stack
 docker compose up -d
 ```
 
@@ -126,52 +119,30 @@ All services should show as `healthy`.
 
 ## IDE Setup
 
-### VS Code
-
-Install the YAML extension for better editing experience:
-
-1. Install "YAML" extension by Red Hat
-2. Add to your `.vscode/settings.json`:
-
-```json
-{
-  "yaml.schemas": {
-    "https://streamt.dev/schema/project.json": "stream_project.yml",
-    "https://streamt.dev/schema/source.json": "sources/*.yml",
-    "https://streamt.dev/schema/model.json": "models/*.yml"
-  }
-}
-```
-
-### PyCharm / IntelliJ
-
-The YAML plugin is included by default. For schema validation:
-
-1. Go to Settings → Languages & Frameworks → Schemas and DTDs → JSON Schema Mappings
-2. Add mappings for `stream_project.yml`, `sources/*.yml`, and `models/*.yml`
+For editor completion, associate the checkout's
+`schemas/stream_project.schema.json` with a single-environment
+`stream_project.yml`. The schema expects both `project` and `runtime`.
+For split declarations or environment overrides, run
+[`streamt validate`](../reference/cli.md#validate) from the project root.
 
 ## Troubleshooting
 
 ### `command not found: streamt`
 
-Make sure your Python scripts directory is in your PATH:
+Reactivate the virtual environment where you installed the package.
 
 ```bash
-# Check where pip installs scripts
-python -m site --user-base
-
-# Add to PATH (add to your .bashrc or .zshrc)
-export PATH="$PATH:$(python -m site --user-base)/bin"
+source .venv/bin/activate
+python -m streamt --version
 ```
 
 ### `ModuleNotFoundError: No module named 'confluent_kafka'`
 
-Reinstall the package in the same Python environment used to invoke streamt;
-`confluent-kafka` is a base runtime dependency:
+Reinstall from the trusted checkout in the active virtual environment.
+The package includes `confluent-kafka` as a base dependency.
 
 ```bash
-python -m pip install --force-reinstall \
-  "git+https://github.com/conduktor/streamt.git@main"
+python -m pip install --force-reinstall .
 ```
 
 ### Connection refused to Kafka/Flink
@@ -187,4 +158,5 @@ docker compose logs kafka
 
 ## Next Steps
 
-Now that streamt is installed, continue to the [Quick Start](quickstart.md) guide to create your first project.
+Try a [first review](first-review.md), add a [GitOps check to CI](../guides/ci-cd.md)
+or follow the [Flink quick start](quickstart.md).

@@ -2,14 +2,14 @@
 
 # streamt
 
-dbt for streaming: develop, test, and deploy streaming applications as code
+GitOps for data streaming
 
 [![Python 3.10–3.14](https://img.shields.io/badge/python-3.10--3.14-blue.svg)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](https://github.com/conduktor/streamt/blob/main/LICENSE)
 [![CI](https://github.com/conduktor/streamt/actions/workflows/ci.yml/badge.svg)](https://github.com/conduktor/streamt/actions)
 [![Status](https://img.shields.io/badge/status-alpha-orange.svg)]()
 
-[Documentation](https://conduktor.github.io/streamt/) • [Getting Started](#quick-start) • [Examples](https://github.com/conduktor/streamt/tree/main/examples) • [Local Development](https://github.com/conduktor/streamt/blob/main/LOCAL_DEVELOPMENT.md) • [Community](https://conduktor.io/slack)
+[Website](https://conduktor.github.io/streamt/) • [First review](https://conduktor.github.io/streamt/getting-started/first-review/) • [Getting Started](#quick-start) • [Examples](https://github.com/conduktor/streamt/tree/main/examples) • [Local Development](https://github.com/conduktor/streamt/blob/main/LOCAL_DEVELOPMENT.md) • [Community](https://conduktor.io/slack)
 
 </div>
 
@@ -17,57 +17,94 @@ dbt for streaming: develop, test, and deploy streaming applications as code
 
 ## What is streamt?
 
-streamt brings transformation logic, resource configuration, tests, and
-dependencies into a versioned project. Write SQL models, reference their inputs,
-review the generated changes, and deploy through a supported backend.
+streamt gives teams a shared way to develop, test and deploy changes to
+streaming systems. Put topics, schemas, SQL, connectors, application contracts,
+owners and tests in Git. Each team can change its own files and see which
+other teams depend on them. Keep an existing Kafka deployment and bring
+resources under management incrementally.
 
-Start by importing existing resources as external declarations, or define new
-resources for streamt to manage. Custom producers and consumers can be described
-alongside SQL models using exposures. Import does not transfer ownership, and
-documenting an application does not deploy its code.
+### Try a change across five teams
 
-The product aims to reduce the setup and deployment work needed to create and
-change a streaming application. Contracts, lineage, and policy checks use the
-same project definition. Teams can keep separate repositories without losing
-the declared relationships between their applications and streams.
+Payments edits one SQL filter. Risk reads the resulting stream and publishes
+decisions to another topic. Operations consumes those decisions. Who should
+review the pull request? Which tests cover the change?
 
-```yaml
-sources:
-  - name: payments_raw
-    topic: payments.raw.v1
+From the root of a trusted checkout of this prerelease, use a Python 3.10–3.14
+virtual environment on macOS or Linux and Git with `--no-lazy-fetch` support.
 
-models:
-  - name: payments_clean
-    owner: team-payments
-    sql: |
-      SELECT payment_id, customer_id, amount
-      FROM {{ source("payments_raw") }}
-      WHERE amount > 0 AND status IS NOT NULL
-    topic:
-      config:
-        retention.ms: 2592000000  # 30 days
+```bash
+python -m pip install -e .
+streamt demo
+streamt demo --scenario contract
 ```
 
-`streamt plan` previews resource changes and blockers. `streamt apply` executes
-supported changes; protected/shared environments require a reviewed plan.
+Each demo compares two commits in a temporary Git repository. The filter
+change identifies Payments, Risk and Operations and selects two schema tests.
+The contract change removes `reason_code`, a field Operations needs. Add
+`--fail-on breaking` to reject it with exit code 3. Both reviews work offline
+without a broker, Docker, Java or cloud credentials.
 
-This is an alpha. An explicit `executor: kafka_streams` runs a bounded SQL
-projection/filter on Kafka through a locally built, fixed Docker runner.
-Creation, unchanged repeat applies, and reviewed Kafka Streams predicate updates
-are implemented, with explicit same-operation resume after interruption.
-Projection/schema changes and existing Flink updates remain blocked.
-Managed custom-application deployment remains planned. Start with the
-[Kafka-without-Flink walkthrough](docs/getting-started/kafka-streams.md).
-External resources are declaration-only in plans; use `status --include-external`
-to inspect them explicitly. Managed safety checks remain enabled. See the
-[support matrix](https://conduktor.github.io/streamt/reference/support-matrix/)
-and [product direction](https://conduktor.github.io/streamt/specs/product-direction/).
+Run `streamt demo --write payments-review` to save the original
+[five-team project](examples/streaming-org/README.md) in a new directory.
+Or [generate a project for one topic you already operate](https://conduktor.github.io/streamt/getting-started/first-review/).
+
+### From a pull request to a deployment
+
+| Stage | What teams do |
+| --- | --- |
+| Map existing streams | Import topics as external sources. Declare who consumes and produces each stream, including independently deployed services. |
+| Review | Compare two commits. Inspect impact paths, proposed reviewers, relevant tests and new contract failures. |
+| Test | On a trusted revision, run validation and tests. Optionally compare two supported SQL transforms on identical JSON events. |
+| Promote | Generate a fresh online plan for the approved commit in each environment. Review and apply the plan, then check health and drift. |
+
+```bash
+# From a streamt project with both commits available locally
+streamt diff --base HEAD~1 --head HEAD --fail-on breaking
+streamt -o json diff --base HEAD~1 --head HEAD --fail-on unowned --fail-on untested
+```
+
+The [GitOps guide](docs/guides/ci-cd.md) includes a GitHub Actions workflow.
+If Terraform already manages your topics, [divide ownership explicitly](docs/blog/kafka-gitops.md).
+The CLI also works in other CI systems. Git review covers one project's
+declarations. It cannot discover undeclared consumers or approve a deployment.
+Existing tools can continue running custom applications and operating brokers.
+streamt has no always-on reconciliation controller.
+
+### Test a Kafka Streams filter locally
+
+To replay the Payments change, use the same checkout and installation with
+Maven and a JDK 17+. The initial build downloads dependencies.
+
+```bash
+mvn -q -f runtimes/kafka-streams/pom.xml -DskipTests package
+streamt demo --runner-dir runtimes/kafka-streams/target
+```
+
+The Java runner evaluates both filters on [five synthetic payments](examples/streaming-org/payments.jsonl).
+Raising the minimum from USD 100 to USD 200 excludes lines 2 and 3 while the
+output schema stays the same. [Git replay](docs/reference/cli.md#diff) also
+generates boundary cases. See [how the predictions compared with Kafka](docs/blog/kafka-schema-compatibility.md)
+or [try the separate seven-order experiment](experiments/filter-impact/README.md).
+
+### Run on Kafka
+
+Follow the [Kafka Streams walkthrough](docs/getting-started/kafka-streams.md)
+to create the topics and runner, verify actual output and change the filter.
+The local Docker runner needs no Flink. It accepts one typed JSON input, a
+projection and simple filters. An online reviewed update can change the
+predicate and resume at committed offsets after a processing pause. Already
+emitted records remain in the output.
+
+**Alpha scope.** Existing Flink updates and changes to the Kafka Streams
+projection, schema or runtime identity are blocked. Use
+`status --include-external` for live checks on external declarations. See the
+[support matrix](docs/reference/support-matrix.md) for backend limits.
 
 ## Features
 
 | Feature | Description |
 |---------|-------------|
-| **Declarative** | Define what you want, not how to build it |
+| **Git review** | Compare committed declarations, route changes to owners and select related tests |
 | **Lineage** | Automatic dependency tracking from SQL |
 | **Policy-as-code** | Classification, masking, retention, and owner rules enforced at compile time |
 | **Testing** | Schema, sample, and continuous tests |
@@ -135,23 +172,18 @@ Most models only need `name` and `sql`. Infrastructure fields like `topic:` and 
 
 ### Installation
 
-The immutable first-alpha installation is:
+For this alpha, install from a trusted source checkout as shown above.
+To install directly from Git, replace `<trusted-commit-sha>` with the full
+published revision containing the commands you need.
 
 ```bash
-python -m pip install "streamt==0.1.0a1"
+python -m pip install "git+https://github.com/conduktor/streamt.git@<trusted-commit-sha>"
 ```
 
-Until that exact version is visible on PyPI, install the candidate preview
-from the repository:
+See [installation](docs/getting-started/installation.md) for environment setup
+and optional dependencies.
 
-```bash
-python -m pip install "git+https://github.com/conduktor/streamt.git@main"
-```
-
-Pin `main` to an immutable commit SHA for CI or other reproducible preview
-installs.
-
-### Create a Project
+### Create a Project with Flink
 
 ```bash
 # Scaffold an empty project
@@ -370,7 +402,7 @@ Schema Registry requests. Avro and JSON Schema documents are decoded as JSON;
 Protobuf content remains raw text, so this check does not infer columns from
 Protobuf or validate message semantics.
 
-### Simple Transform (Auto-Inferred as Topic)
+### Simple Transform (Gateway or Flink)
 
 ```yaml
 - name: high_value_orders
@@ -393,29 +425,6 @@ Protobuf or validate message semantics.
 ```
 
 Window TVF syntax (`TABLE(TUMBLE(...))`) is the recommended Flink SQL pattern. Legacy `GROUP BY TUMBLE(ts, ...)` is also supported.
-
-### ML Inference (Confluent Flink)
-
-```yaml
-- name: fraud_predictions
-  sql: |
-    SELECT
-      transaction_id,
-      amount,
-      ML_PREDICT('FraudModel', amount, merchant_category) as fraud_score
-    FROM {{ ref("transactions") }}
-
-  # Declare ML output schema for type inference
-  ml_outputs:
-    FraudModel:
-      columns:
-        - name: fraud_score
-          type: DOUBLE
-        - name: confidence
-          type: DOUBLE
-```
-
-`ML_PREDICT` and `ML_EVALUATE` require Confluent Cloud Flink.
 
 ### Export to Warehouse (Auto-Inferred as Sink)
 

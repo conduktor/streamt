@@ -1,0 +1,12 @@
+exposures:
+  - name: risk_engine
+    type: application
+    role: both
+    owner: risk-team
+    description: A separately deployed service scores payments and publishes a decision.
+    consumer_group: risk-engine-v1
+    consumes: [{ref: review_candidates}]
+    columns:
+      - {name: payment_id, type: STRING}
+      - {name: amount_cents, type: BIGINT}
+    produces: [{source: risk_decisions}]

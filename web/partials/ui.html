@@ -1,0 +1,19 @@
+{% macro icon(name, size=18) -%}
+<span class="ico" style="--icon:{{size}}px" aria-hidden="true">{% include ".icons/octicons/" ~ name ~ "-16.svg" %}</span>
+{%- endmacro %}
+{% macro brand() -%}
+<div class="branding"><a class="wordmark" href="{{ '.'|url }}" aria-label="streamt home"><img width="39" height="34" alt="" src="{{ 'assets/images/streamt.svg'|url }}">streamt</a>
+<a class="endorsement" href="https://www.conduktor.io/" aria-label="by Conduktor">by <img src="{{ 'assets/images/conduktor.svg'|url }}" width="99" height="16" alt="Conduktor"></a></div>
+{%- endmacro %}
+{% macro copy(text, label='Copy command') -%}
+<button class="copy" type="button" data-copy="{{ text|e }}" aria-label="{{label}}" title="{{label}}">{{ icon("copy",16) }}{{ icon("check",16) }}</button>
+{%- endmacro %}
+{% macro post_list(exclude='') -%}
+<div class="reading-list">
+{% for post in posts if post.url != exclude %}
+<a class="reading" href="{{ post.url|url }}">
+<span class="thumb {{post.meta.category|lower}}"><img loading="lazy" src="{{ ('assets/images/' ~ post.meta.slug ~ '.webp') | url }}" width="400" height="240" alt=""></span>
+<span class="reading-detail"><span class="meta">{{post.meta.category}} <span> / </span> {{post.meta.date|publication}}</span><strong>{{post.meta.title}}</strong><span class="dek">{{post.meta.description}}</span></span>{{ icon("arrow-up-right",24) }}</a>
+{% endfor %}
+</div>
+{%- endmacro %}

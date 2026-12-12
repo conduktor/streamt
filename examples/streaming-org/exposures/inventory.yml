@@ -1,0 +1,11 @@
+exposures:
+  - name: stock_notifier
+    type: application
+    role: consumer
+    owner: inventory-team
+    description: Sends low-stock alerts to purchasing.
+    consumer_group: stock-notifier-v1
+    consumes: [{source: inventory_updates}]
+    columns:
+      - {name: sku, type: STRING}
+      - {name: available, type: BIGINT}

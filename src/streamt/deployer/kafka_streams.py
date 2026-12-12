@@ -228,6 +228,15 @@ class KafkaStreamsDeployer:
             raise KafkaStreamsLifecycleError("Malformed runner container observation")
         if type(state.get("Running")) is not bool or type(state.get("ExitCode")) is not int:
             raise KafkaStreamsLifecycleError("Malformed runner process state")
+        # Docker keeps Running=true while a container is paused. Its mounted
+        # status document can still describe the last successful transition.
+        if state["Running"] and (
+            type(state.get("Paused")) is not bool
+            or state.get("Status") != ("paused" if state["Paused"] else "running")
+            or any(state.get(flag) is not False for flag in ("Restarting", "OOMKilled", "Dead"))
+            or state.get("Error") != "" or state["ExitCode"] != 0
+        ):
+            raise KafkaStreamsLifecycleError("Runner process state is incomplete or inconsistent")
         labels = config.get("Labels")
         if not isinstance(labels, dict):
             raise KafkaStreamsLifecycleError("Malformed runner ownership observation")
@@ -238,7 +247,9 @@ class KafkaStreamsDeployer:
         ):
             raise KafkaStreamsLifecycleError("Runner lacks versioned artifact identity")
         status = "stopped"
-        if state.get("Running") is True:
+        if state["Running"] and state["Paused"]:
+            status = "paused"
+        elif state["Running"]:
             document = self.docker.status_document(container_id)
             if (
                 document.get("application_id") != artifact.application_id
@@ -277,6 +288,21 @@ class KafkaStreamsDeployer:
             artifact.name, True, container_id, status, artifact_hash, plan_hash, image_id,
             str(input_id), str(output_id), str(network_id),
         )
+
+    def configuration_drift(
+        self, artifact: KafkaStreamsJobArtifact, current: KafkaStreamsJobState,
+    ) -> list[str]:
+        """Compare a status observation without changing the prior runner used for planning."""
+        if not current.exists:
+            return []
+        return [
+            category for category, observed, desired in (
+                ("artifact", current.artifact_hash, artifact_checksum(artifact.to_dict())),
+                ("plan", current.plan_hash, runner_plan_hash(artifact.plan)),
+                ("image", current.image_id, self.image_id),
+                ("network", current.network_id, self.network_id),
+            ) if observed != desired
+        ]
 
     def plan_job(
         self, artifact: KafkaStreamsJobArtifact, *, new_topics: frozenset[str] = frozenset(),

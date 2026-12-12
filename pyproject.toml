@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "streamt"
 version = "0.1.0a1"
-description = "dbt for streaming - declarative streaming pipelines"
+description = "Manage streaming applications, contracts and tests in Git"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10,<3.15"
 authors = [
     { name = "streamt contributors" }
 ]
-keywords = ["kafka", "streaming", "dbt", "flink", "data-engineering"]
+keywords = ["kafka", "streaming", "dbt", "gitops", "flink", "data-engineering"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -72,6 +72,17 @@ Changelog = "https://conduktor.github.io/streamt/reference/release-notes/"
 packages = ["src/streamt"]
 
 [tool.hatch.build.targets.wheel.force-include]
+# Keep the offline demo byte-identical to the editable example. Ship only its data.
+"examples/streaming-org/stream_project.yml" = "streamt/_demo/stream_project.yml"
+"examples/streaming-org/payments.jsonl" = "streamt/_demo/payments.jsonl"
+"examples/streaming-org/sources/checkout.yml" = "streamt/_demo/sources/checkout.yml"
+"examples/streaming-org/sources/inventory.yml" = "streamt/_demo/sources/inventory.yml"
+"examples/streaming-org/sources/risk.yml" = "streamt/_demo/sources/risk.yml"
+"examples/streaming-org/models/payments.yml" = "streamt/_demo/models/payments.yml"
+"examples/streaming-org/tests/payments.yml" = "streamt/_demo/tests/payments.yml"
+"examples/streaming-org/exposures/inventory.yml" = "streamt/_demo/exposures/inventory.yml"
+"examples/streaming-org/exposures/operations.yml" = "streamt/_demo/exposures/operations.yml"
+"examples/streaming-org/exposures/risk.yml" = "streamt/_demo/exposures/risk.yml"
 "runtimes/kafka-streams/Dockerfile" = "streamt/_runtime_assets/kafka_streams/Dockerfile"
 "runtimes/kafka-streams/pom.xml" = "streamt/_runtime_assets/kafka_streams/pom.xml"
 "runtimes/kafka-streams/LICENSE" = "streamt/_runtime_assets/kafka_streams/LICENSE"
@@ -80,9 +91,9 @@ packages = ["src/streamt"]
 "runtimes/kafka-streams/src/test" = "streamt/_runtime_assets/kafka_streams/src/test"
 
 [tool.hatch.build.targets.sdist]
-# Repository-only experiment; do not ship its runner, build outputs, or local evidence.
+# Keep repository experiments, local evidence and build outputs out of distributions.
 exclude = [
-    "/experiments/kafka-streams",
+    "/experiments",
     "/runtimes/kafka-streams/target",
     "/runtimes/kafka-streams/__pycache__",
     "/runtimes/kafka-streams/.pytest_cache",

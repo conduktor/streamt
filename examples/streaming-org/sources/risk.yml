@@ -1,0 +1,10 @@
+sources:
+  - name: risk_decisions
+    owner: risk-team
+    description: The risk service owns both this Kafka topic and the code that writes to it.
+    ownership: {mode: external}
+    topic: risk.decisions.v1
+    columns:
+      - {name: payment_id, type: STRING, required: true}
+      - {name: needs_review, type: BOOLEAN, required: true}
+      - {name: reason_code, type: STRING, required: true}

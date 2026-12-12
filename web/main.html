@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block extrahead %}
+  {{ super() }}
+  {% if page and page.url.startswith("plans/") %}<meta name="robots" content="noindex,follow">{% endif %}
+  <link rel="alternate" type="application/rss+xml" title="streamt by Conduktor" href="{{ 'feed.xml'|url }}">
+{% endblock %}

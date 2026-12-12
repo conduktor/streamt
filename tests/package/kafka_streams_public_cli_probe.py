@@ -85,7 +85,7 @@ def invoke_cli(arguments):
 
 
 @contextmanager
-def command_guard(phase, reviewed, expected_operation_id, candidate_id, proof):
+def command_guard(phase, reviewed, expected_operation_id, candidate_id, proof, *, backend_guard=None):
     """Permit only this phase's exact writes while the real CLI lock is held."""
     evidence = reviewed.actions[0].kafka_streams_evidence
     readonly = phase in {"status_pending", "status_completed", "retry_completed"}
@@ -200,7 +200,15 @@ def command_guard(phase, reviewed, expected_operation_id, candidate_id, proof):
         return result
 
     with ExitStack() as stack:
-        stack.enter_context(patch.object(LocalDeploymentStateBackend, "operation", operation))
+        if backend_guard is None:
+            stack.enter_context(patch.object(LocalDeploymentStateBackend, "operation", operation))
+            stack.enter_context(patch.object(LocalDeploymentStateBackend, "_write_control", forbidden if readonly else write_control))
+            if readonly:
+                stack.enter_context(patch.object(LocalDeploymentStateBackend, "_append_recovery_history_locked", forbidden))
+                stack.enter_context(patch.object(LocalState, "_save_if_serial_locked", forbidden))
+        else:
+            # The coupled probe observes the real PostgreSQL session and SQL writes.
+            stack.enter_context(backend_guard(active, proof, readonly))
         stack.enter_context(patch.object(LocalDockerRunner, "_run", run))
         stack.enter_context(patch.object(LocalDockerRunner, "create", forbidden if readonly or phase.startswith("resume") else create))
         stack.enter_context(patch.object(LocalDockerRunner, "ensure_state_volume", forbidden))
@@ -208,10 +216,6 @@ def command_guard(phase, reviewed, expected_operation_id, candidate_id, proof):
         for name in ("alter_consumer_group_offsets", "create_topics", "delete_topics", "alter_configs",
                      "incremental_alter_configs", "create_partitions", "delete_consumer_groups"):
             stack.enter_context(patch.object(AdminClient, name, forbidden))
-        stack.enter_context(patch.object(LocalDeploymentStateBackend, "_write_control", forbidden if readonly else write_control))
-        if readonly:
-            stack.enter_context(patch.object(LocalDeploymentStateBackend, "_append_recovery_history_locked", forbidden))
-            stack.enter_context(patch.object(LocalState, "_save_if_serial_locked", forbidden))
         yield
     assert not active
     assert proof["lock_contexts_exited"] >= 1
@@ -289,8 +293,8 @@ def worker(root, kind, phase, operation_id, candidate_id):
     (root / f"worker-{kind}-{phase}.json").write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n")
 
 
-def run_worker(journey, kind, phase, *, operation_id=None, candidate_id=None):
-    command = [sys.executable, *(["-I"] if journey.mode == "installed" else []), str(Path(__file__).resolve()),
+def run_worker(journey, kind, phase, *, operation_id=None, candidate_id=None, script=__file__):
+    command = [sys.executable, *(["-I"] if journey.mode == "installed" else []), str(Path(script).resolve()),
                "--worker", phase, "--fixture-root", str(journey.root), "--kind", kind]
     if operation_id:
         command.extend(["--operation-id", operation_id])

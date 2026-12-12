@@ -1,0 +1,11 @@
+tests:
+  - name: candidate_id_present
+    model: review_candidates
+    type: schema
+    assertions:
+      - not_null: {columns: [payment_id]}
+  - name: candidate_amount_present
+    model: review_candidates
+    type: schema
+    assertions:
+      - not_null: {columns: [amount_cents]}

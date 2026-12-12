@@ -1,0 +1,91 @@
+{
+  "status": "ok",
+  "command": "demo",
+  "data": {
+    "kind": "declared_git",
+    "version": 1,
+    "base": "f3dfaba28e766aec64ed4ef8cc87a2e115dc0ed7",
+    "head": "d74c544f32925da79cf461a172832e30b4d8a6fd",
+    "base_project": "streaming_org",
+    "head_project": "streaming_org",
+    "environment": null,
+    "declarations": {
+      "selection": {
+        "resources": [
+          "exposure:case_router",
+          "source:risk_decisions"
+        ],
+        "owners": {
+          "operations-team": [
+            "exposure:case_router"
+          ],
+          "risk-team": [
+            "source:risk_decisions"
+          ]
+        },
+        "tests": [],
+        "unowned_applications": [],
+        "untested_models": []
+      },
+      "changes": [
+        {
+          "resource": "source:risk_decisions",
+          "action": "modified",
+          "fields": [
+            "columns"
+          ],
+          "reasons": [
+            "declared_schema"
+          ],
+          "conclusion": "potential_impact"
+        }
+      ],
+      "impacts": [
+        {
+          "origin": "source:risk_decisions",
+          "resource": "exposure:case_router",
+          "path": [
+            "source:risk_decisions",
+            "exposure:case_router"
+          ],
+          "side": "base",
+          "owner": "operations-team",
+          "conclusion": "potential_impact"
+        },
+        {
+          "origin": "source:risk_decisions",
+          "resource": "exposure:case_router",
+          "path": [
+            "source:risk_decisions",
+            "exposure:case_router"
+          ],
+          "side": "head",
+          "owner": "operations-team",
+          "conclusion": "potential_impact"
+        }
+      ],
+      "breakages": [
+        {
+          "issue": {
+            "resource": "exposure:case_router",
+            "dependency": "source:risk_decisions",
+            "reason": "missing_column",
+            "column": "reason_code"
+          },
+          "status": "new",
+          "conclusion": "declared_breakage"
+        }
+      ],
+      "coverage_gaps": []
+    },
+    "replay": null,
+    "rejected_by": [],
+    "demo": {
+      "scenario": "contract",
+      "summary": "Risk removes reason_code from the decisions that Operations consumes.",
+      "exported": false
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

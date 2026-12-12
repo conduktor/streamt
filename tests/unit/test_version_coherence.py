@@ -108,5 +108,5 @@ def test_built_distributions_exclude_repository_only_runtime_proof() -> None:
     # the repository-only boundary; local target/ outputs must not leak either.
     for names in (wheel_members, source_members):
         leaked = [name for name in names
-                  if "/experiments/kafka-streams/" in f"/{name.rstrip('/')}/"]
-        assert not leaked, f"Repository-only runtime proof leaked into distribution: {leaked}"
+                  if "/experiments/" in f"/{name.rstrip('/')}/"]
+        assert not leaked, f"Repository-only experiment leaked into distribution: {leaked}"
