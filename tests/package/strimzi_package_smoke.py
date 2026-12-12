@@ -103,7 +103,7 @@ _DYNAMIC_IMPORT_BOUNDARY = {
 }
 _DYNAMIC_IMPORT_FILE_SHA256 = {
     "streamt/cli/__init__.py": (
-        "84134ae00525fd61c88fa7d78b4169033f937beb2b7e16e719acbcd41708d59f"
+        "6ca1f333c6a88ed2d64c20010bbd9d6507f65c6a84f81d336ae88d8faf16b342"
     ),
     "streamt/compiler/__init__.py": (
         "65ca0c7b7cf44612db1cc6c3dcd6d34679d961ad2ce315df32c92925fbe761f2"

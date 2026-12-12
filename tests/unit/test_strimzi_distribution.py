@@ -9,6 +9,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -337,6 +338,19 @@ def test_built_wheel_and_source_distribution_preserve_frozen_boundary(
         _assert_wheel_contract(wheel)
     with tarfile.open(source_distributions[0], "r:gz") as source_distribution:
         _assert_source_distribution_contract(source_distribution)
+
+
+def test_reviewed_dynamic_import_sources_match_package_gate() -> None:
+    """Catch stale import reviews in the source checkout, before building distributions."""
+    gate = runpy.run_path(str(_PACKAGE_SMOKE))
+    digests = gate["_DYNAMIC_IMPORT_FILE_SHA256"]
+    assert digests.keys() == gate["_DYNAMIC_IMPORT_BOUNDARY"].keys()
+    source = Path(__file__).parents[2] / "src"
+    for name, expected in digests.items():
+        actual = hashlib.sha256((source / name).read_bytes()).hexdigest()
+        assert actual == expected, (
+            f"Review dynamic imports in {name} before updating {_PACKAGE_SMOKE.name}"
+        )
 
 
 def test_package_parity_harness_self_test_is_secret_neutral() -> None:
